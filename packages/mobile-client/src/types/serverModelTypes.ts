@@ -440,7 +440,7 @@ export interface MobileServerProductEvent {
   query: string | null;
 }
 
-/** Every {@link MobileSocialFeedType} for runtime validation, filters, and UI enumeration. */
+/** Common filters accepted by all six social feed lists, for runtime validation and filter UIs. */
 export const MOBILE_SOCIAL_FEED_TYPES = [
   'open',
   'close',
@@ -450,16 +450,19 @@ export const MOBILE_SOCIAL_FEED_TYPES = [
   'comments',
 ] as const;
 
-/** Legacy content filters accepted by all six social feed lists. Empty or omitted means all. */
+/** Common content filters accepted by every social feed list. */
 export type MobileSocialFeedType = (typeof MOBILE_SOCIAL_FEED_TYPES)[number];
 
-/** Filters for For You and Friends sessions with public Tips enabled. */
+/**
+ * Extends the common filters for For You and Friends sessions with includeTips enabled.
+ * New common filters automatically propagate from {@link MOBILE_SOCIAL_FEED_TYPES}.
+ */
 export const MOBILE_SOCIAL_FEED_TIP_ENABLED_TYPES = [
   ...MOBILE_SOCIAL_FEED_TYPES,
   'tips',
 ] as const;
 
-/** Content filters for Tip-enabled For You and Friends sessions, including the legacy filters. */
+/** Content filters for the Tip-enabled session capability, including all common filters. */
 export type MobileSocialFeedTipEnabledType =
   (typeof MOBILE_SOCIAL_FEED_TIP_ENABLED_TYPES)[number];
 

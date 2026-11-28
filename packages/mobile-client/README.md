@@ -222,8 +222,14 @@ position and history states, actions, resolutions, reading sessions, attachments
 
 `MOBILE_SOCIAL_FEED_TYPES` and `MobileSocialFeedType` contain the six filters shared by all feed lists.
 For For You or Friends sessions with `includeTips: true`, use `MOBILE_SOCIAL_FEED_TIP_ENABLED_TYPES`
-and `MobileSocialFeedTipEnabledType`, which also include `tips`. Keep the legacy list for filter UIs
+and `MobileSocialFeedTipEnabledType`, which also include `tips`. Keep the common list for filter UIs
 that serve other feeds or sessions without public Tips enabled.
+
+These sets describe endpoint and session capabilities. `MobileSocialFeedItem` separately models returned
+item variants; the filter sets do not represent old and new API versions. Add a filter shared by all feeds
+once to `MOBILE_SOCIAL_FEED_TYPES`; the spread tuple automatically includes it in the Tip-enabled set,
+and both unions are derived from their tuples. Filters with the same Tip-enabled capability belong in the
+existing Tip-enabled tuple. Adding an item variant alone does not require another filter type.
 
 ### Position history and thoughts
 
