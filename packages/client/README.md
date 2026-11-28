@@ -71,14 +71,15 @@ The `NadoClient` exposes five domain APIs:
 
 ## Sending a Tip
 
-`client.spot.sendTip` resolves the recipient DDA, signs the owner's withdrawal and submits it through Mobile.
+`client.spot.sendTip` resolves the recipient DDA, requests one owner signature and submits the withdrawal once
+through Mobile. It returns the `MobileSubmitTipResult` receipt directly.
 `amount` is the net recipient amount in native USDT0 units (six decimals); `maxFeeX18` is the separately confirmed
 fee ceiling in x18 units. The connected owner wallet signs the withdrawal even when a linked signer is configured.
 
 ```ts
 import { addDecimals } from '@nadohq/client';
 
-const result = await client.spot.sendTip({
+const receipt = await client.spot.sendTip({
   subaccountName: 'default',
   recipientSubaccount,
   amount: addDecimals('5', 6),
@@ -88,29 +89,19 @@ const result = await client.spot.sendTip({
 });
 ```
 
-The returned `SendTipResult` keeps the receipt fields and adds `retryRequest` with the original withdrawal and
-inner signature. If it resolves with `tipStatus: 'failed'` and `processingReason: 'FEE_TOO_LOW'`, obtain a fresh fee
-quote and explicit user confirmation before reconfirming that same Tip:
+When the call resolves with a progressing or completed Tip, show the receipt and its current status. A resolved
+receipt with `tipStatus: 'failed'`, including `processingReason: 'FEE_TOO_LOW'`, should be shown as failed.
+To send again after a failed receipt, obtain a fresh fee quote and explicit user confirmation, then call
+`sendTip` with fresh inputs. This requests a new owner signature and creates a new Tip.
 
-```ts
-await client.spot.sendTip({
-  ...result.retryRequest,
-  maxFeeX18: confirmedNewFeeX18,
-  expectedVersion: result.version,
-});
-```
-
-After an uncertain submission, an explicit retry must use `client.spot.sendTip(error.retryRequest)` rather than
-creating another withdrawal. Replay preserves the original inner nonce, signature and fee cap while renewing outer
-Mobile authentication. A new Tip's known pre-admission rejection remains the original `MobileServerFailureError`
-so the user can correct the input. Wallet-signing and DDA transport/server errors also propagate unchanged.
+If the call throws any error, direct the user to Tip history and do not resend automatically. An absent history
+record does not prove that the original submission was not accepted. Sending again while its outcome is unknown
+can create a second Tip.
 
 Optional sender and signing fields use the same defaults as `withdrawV2`; explicit overrides are passed through.
 A zero recipient DDA is rejected before owner signing because a zero withdrawal destination sends funds to the owner.
 
-`SendTipError.cause` is the original failure for user-cancellation and server-error handling. It and the readonly
-`retryRequest` on both results and errors are non-enumerable, but can contain signed data: never log or persist them.
-The SDK retains no hidden pending state and never retries or raises a fee cap automatically.
+The helper retains no signed request or pending state and never retries or raises a fee cap automatically.
 
 ## Re-exports
 
