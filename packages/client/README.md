@@ -65,43 +65,9 @@ The `NadoClient` exposes five domain APIs:
 | --- | --- |
 | `client.market` | Market data, order placement & cancellation, trigger orders, liquidity, prices, candlesticks |
 | `client.subaccount` | Subaccount summaries, isolated positions, fee rates, linked signers, referrals, liquidation |
-| `client.spot` | Deposits, withdrawals, token allowances, quote transfers, Tips, NLP mint/burn |
+| `client.spot` | Deposits, withdrawals, token allowances, quote transfers, NLP mint/burn |
 | `client.perp` | Perp-specific price queries |
 | `client.ws` | WebSocket query, execute, and subscription message builders |
-
-## Sending a Tip
-
-`client.spot.sendTip` resolves the recipient DDA, requests one owner signature and submits the withdrawal once
-through Mobile. It returns the `MobileSubmitTipResult` receipt directly.
-`amount` is the net recipient amount in native USDT0 units (six decimals); `maxFeeX18` is the separately confirmed
-fee ceiling in x18 units. The connected owner wallet signs the withdrawal even when a linked signer is configured.
-
-```ts
-import { addDecimals } from '@nadohq/client';
-
-const receipt = await client.spot.sendTip({
-  subaccountName: 'default',
-  recipientSubaccount,
-  amount: addDecimals('5', 6),
-  backgroundId: 'tip-plain',
-  visibility: 'private',
-  maxFeeX18: confirmedFeeX18,
-});
-```
-
-When the call resolves with a progressing or completed Tip, show the receipt and its current status. A resolved
-receipt with `tipStatus: 'failed'`, including `processingReason: 'FEE_TOO_LOW'`, should be shown as failed.
-To send again after a failed receipt, obtain a fresh fee quote and explicit user confirmation, then call
-`sendTip` with fresh inputs. This requests a new owner signature and creates a new Tip.
-
-If the call throws any error, direct the user to Tip history and do not resend automatically. An absent history
-record does not prove that the original submission was not accepted. Sending again while its outcome is unknown
-can create a second Tip.
-
-Optional sender and signing fields use the same defaults as `withdrawV2`; explicit overrides are passed through.
-A zero recipient DDA is rejected before owner signing because a zero withdrawal destination sends funds to the owner.
-
-The helper retains no signed request or pending state and never retries or raises a fee cap automatically.
 
 ## Re-exports
 

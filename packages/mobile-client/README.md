@@ -57,14 +57,40 @@ await mobile.setUsername({
 - `getTipCollateralMappings` reads optional attribution for exact Indexer submission indices. Existing
   Indexer deposit and withdrawal amounts remain unchanged.
 
-Build the inner withdrawal with `engine.payloadBuilder.buildWithdrawCollateralV2Payload(...)`, using
-product 0, the recipient DDA as `sendTo`, and appendix zero. Its amount uses native asset units
-(USDT0 has six decimals). Pass the resulting transaction and owner signature to Mobile:
+The recommended app recipe resolves the recipient DDA, builds one owner-signed withdrawal, and submits
+it once through Mobile. Configure `engineClient` with the sending subaccount owner's wallet; the outer
+`mobileClient` authorization may use a linked signer. `amount` is the net recipient amount in native
+USDT0 units (six decimals), while the separately confirmed `maxFeeX18` uses x18 units.
 
 ```ts
-const result = await mobile.submitTip({
-  subaccountOwner: walletClient.account.address,
-  subaccountName: 'default',
+import { addDecimals, QUOTE_PRODUCT_ID } from '@nadohq/shared';
+import { zeroAddress } from 'viem';
+
+const subaccountOwner = walletClient.account.address;
+const subaccountName = 'default';
+const { address: recipientDda } = await indexerClient.getSubaccountDDA({
+  subaccount: recipientSubaccount,
+});
+if (recipientDda === zeroAddress) {
+  // A zero sendTo withdraws to the owner instead of the intended Tip recipient.
+  throw new Error('Invalid tip recipient');
+}
+const { tx, signature } =
+  await engineClient.payloadBuilder.buildWithdrawCollateralV2Payload({
+    subaccountOwner,
+    subaccountName,
+    productId: QUOTE_PRODUCT_ID,
+    amount: addDecimals('5', 6),
+    sendTo: recipientDda,
+    appendix: 0,
+    spotLeverage: false,
+    maxFeeX18: confirmedFeeX18,
+    chainId,
+    verifyingAddr,
+  });
+const receipt = await mobileClient.submitTip({
+  subaccountOwner,
+  subaccountName,
   chainId,
   verifyingAddr,
   recipientSubaccount,
@@ -72,11 +98,29 @@ const result = await mobile.submitTip({
   note: 'Nice call!',
   backgroundId,
   visibility: 'private',
-  withdrawal: withdrawalPayload.tx,
-  withdrawalSignature: withdrawalPayload.signature,
+  withdrawal: tx,
+  withdrawalSignature: signature,
   maxFeeX18: confirmedFeeX18,
 });
 ```
+
+The payload builder signs without dispatching a withdrawal. Submit the signed payload only through
+`mobileClient.submitTip`; do not call an Engine withdrawal execute method for this Tip. Keep the payload
+and signature local to this submission and do not retain them for replay or automatically reconfirm a fee.
+
+When the call resolves with a progressing or completed Tip, show the receipt and its current status.
+Show `tipStatus: 'failed'`, including `processingReason: 'FEE_TOO_LOW'`, as failed. To send again after a
+failed receipt, obtain a fresh fee quote and explicit user confirmation, then build a new owner-signed
+withdrawal and submit a new Tip. If any step throws, direct the user to Tip history and do not resend
+automatically. An absent history record does not prove that the original submission was not accepted;
+sending again while its outcome is unknown can create a second Tip.
+
+The low-level `submitTip` protocol also supports explicitly implemented recovery: preserve the original
+withdrawal, owner signature, business fields, and confirmed fee cap when recovering a lost response.
+Only a `failed` result with `processingReason: 'FEE_TOO_LOW'` permits a newly confirmed fee cap, using
+that result's `version` as `expectedVersion` with the original withdrawal. This protocol capability is
+separate from the recommended app recipe above, which submits once without retaining signed requests,
+replaying them, or automatically reconfirming fees.
 
 The `maxFeeX18` input is the user-confirmed fee cap in x18 units. Response amounts such as `netAmount`,
 `senderCost.maxFee`, and collateral mapping totals are `BigNumber` values that also retain x18 units.

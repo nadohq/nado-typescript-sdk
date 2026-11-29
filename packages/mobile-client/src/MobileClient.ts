@@ -1351,9 +1351,17 @@ export class MobileClient {
    * The outer Mobile authorization may use the linked signer, while the inner withdrawal must be signed
    * by the owner of the same subaccount. This method never dispatches an Engine withdrawal directly.
    *
-   * Preserve the original withdrawal, inner signature, and confirmed fee cap when recovering a lost
-   * response. Increase the cap only after an explicit user confirmation of a `failed` result whose
-   * processingReason is `FEE_TOO_LOW`, passing that result's version as expectedVersion.
+   * The recommended app recipe builds a new owner-signed withdrawal and submits it once, without
+   * retaining signed requests, replaying them, or automatically reconfirming fees. Show a resolved
+   * receipt's progress or completion; show `failed`, including `FEE_TOO_LOW`, as failed. Sending a new
+   * Tip after a failed receipt requires a fresh fee quote, user confirmation, and new owner signature.
+   * If any step throws, direct the user to Tip history instead of resending automatically. An absent
+   * history record does not prove that the original submission was not accepted.
+   *
+   * The low-level protocol separately supports explicit recovery using the original withdrawal, inner
+   * signature, business fields, and confirmed fee cap after a lost response. Increase the cap only after
+   * explicit user confirmation of a `failed` result whose processingReason is `FEE_TOO_LOW`, passing
+   * that result's version as expectedVersion with the original withdrawal.
    * A sending result, or review_required with gateway.status accepted, confirms the sender's withdrawal.
    * @param params - Mobile authorization, recipient, card details, owner-signed withdrawal, and confirmed cap.
    * @returns Durable Tip identity and business state, including synchronous Gateway rejections.
