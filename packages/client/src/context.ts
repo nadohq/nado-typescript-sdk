@@ -122,6 +122,19 @@ export function createClientContext(
     };
   })();
   const { publicClient, walletClient, linkedSignerWalletClient } = accountOpts;
+  const engineClient = new EngineClient({
+    url: engineEndpoint,
+    walletClient,
+    linkedSignerWalletClient,
+    clientType,
+  });
+  const indexerClient = new IndexerClient({
+    url: indexerEndpoint,
+    rewardsUrl: rewardsEndpoint,
+    walletClient,
+    linkedSignerWalletClient,
+    clientType,
+  });
 
   return {
     walletClient,
@@ -167,19 +180,8 @@ export function createClientContext(
     },
     contractAddresses,
     clientType,
-    engineClient: new EngineClient({
-      url: engineEndpoint,
-      walletClient,
-      linkedSignerWalletClient,
-      clientType,
-    }),
-    indexerClient: new IndexerClient({
-      url: indexerEndpoint,
-      rewardsUrl: rewardsEndpoint,
-      walletClient,
-      linkedSignerWalletClient,
-      clientType,
-    }),
+    engineClient,
+    indexerClient,
     triggerClient: new TriggerClient({
       url: triggerEndpoint,
       walletClient,
@@ -190,6 +192,8 @@ export function createClientContext(
       url: mobileEndpoint,
       walletClient,
       linkedSignerWalletClient,
+      engineClient,
+      indexerClient,
       clientType,
     }),
     // Nuanze is read-only and credential-free, so it takes no signer or client type

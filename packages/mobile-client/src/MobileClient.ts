@@ -1,11 +1,14 @@
+import type { EngineClient } from '@nadohq/engine-client';
+import type { IndexerClient } from '@nadohq/indexer-client';
 import {
   getNadoClientTypeHeaders,
+  QUOTE_PRODUCT_ID,
   subaccountToHex,
   WalletClientWithAccount,
   WalletNotProvidedError,
 } from '@nadohq/shared';
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
-import { bytesToString, keccak256, zeroHash } from 'viem';
+import { bytesToString, keccak256, zeroAddress, zeroHash } from 'viem';
 import {
   mapMobileAttributeOrdersResult,
   mapMobileAvatarPreset,
@@ -142,6 +145,7 @@ import {
   MobileRegisteredWallet,
   MobileRegisterExpoTokenParams,
   MobileRegisterExpoTokenV2Params,
+  MobileSendTipParams,
   MobileSetAvatarParams,
   MobileSetBioParams,
   MobileSetFeedLikeParams,
@@ -223,13 +227,17 @@ export interface MobileClientOpts {
    */
   url: string;
   /**
-   * Wallet client used to sign requests.
+   * Wallet client used to sign Mobile requests.
    */
   walletClient?: WalletClientWithAccount;
   /**
-   * If provided, this signer is used instead of `walletClient` for all signed requests.
+   * If provided, this signer is used instead of `walletClient` for outer Mobile requests.
    */
   linkedSignerWalletClient?: WalletClientWithAccount;
+  /** Engine client with the owner wallet used by {@link MobileClient.sendTip} to sign withdrawals. */
+  engineClient?: Pick<EngineClient, 'payloadBuilder'>;
+  /** Indexer client used by {@link MobileClient.sendTip} to resolve the recipient's DDA. */
+  indexerClient?: Pick<IndexerClient, 'getSubaccountDDA'>;
   /**
    * If provided, identifies the calling client, sent as a header with every request.
    */
@@ -256,9 +264,9 @@ export class MobileClient {
   }
 
   /**
-   * Sets the linked signer for requests
+   * Sets the linked signer for Mobile requests.
    *
-   * @param linkedSignerWalletClient The linkedSigner to use for all signatures. Set to null to revert to the chain signer
+   * @param linkedSignerWalletClient The signer for outer Mobile requests. Set to null to use the default wallet.
    */
   public setLinkedSigner(
     linkedSignerWalletClient: WalletClientWithAccount | null,
@@ -1346,12 +1354,56 @@ export class MobileClient {
   }
 
   /**
-   * Submits an owner-signed cash withdrawal through Mobile's Tip flow.
+   * Resolves the recipient's DDA, signs a net USDT0 withdrawal with the Engine owner wallet, and
+   * submits it once through Mobile. The amount uses native USDT0 units (six decimals).
+   * No signed request is retained or retried. Show failed receipts as failed; on a thrown error,
+   * direct the user to Tip history instead of resending automatically.
+   *
+   * @throws {WalletNotProvidedError} If the Engine has no owner wallet or Mobile has no signing wallet.
+   * @throws {MobileServerFailureError} If Mobile rejects the submission before admission.
+   * @throws {Error} If Engine/Indexer clients are missing, the recipient DDA is zero, or lookup,
+   * owner signing, or submission fails.
+   */
+  async sendTip(params: MobileSendTipParams): Promise<MobileSubmitTipResult> {
+    const { engineClient, indexerClient } = this.opts;
+    if (!engineClient || !indexerClient) {
+      throw new Error('sendTip requires engineClient and indexerClient.');
+    }
+    const { amount, ...tipParams } = params;
+    const { address: recipientDda } = await indexerClient.getSubaccountDDA({
+      subaccount: params.recipientSubaccount,
+    });
+    if (recipientDda === zeroAddress) {
+      // A zero sendTo withdraws to the owner instead of the intended Tip recipient.
+      throw new Error('Invalid tip recipient');
+    }
+    const { tx, signature } =
+      await engineClient.payloadBuilder.buildWithdrawCollateralV2Payload({
+        subaccountOwner: params.subaccountOwner,
+        subaccountName: params.subaccountName,
+        productId: QUOTE_PRODUCT_ID,
+        amount,
+        sendTo: recipientDda,
+        appendix: 0,
+        spotLeverage: false,
+        maxFeeX18: params.maxFeeX18,
+        chainId: params.chainId,
+        verifyingAddr: params.verifyingAddr,
+      });
+    return this.submitTip({
+      ...tipParams,
+      withdrawal: tx,
+      withdrawalSignature: signature,
+    });
+  }
+
+  /**
+   * Submits an already owner-signed cash withdrawal through Mobile's Tip flow.
    * Use getTipDetail for participant progress and getTipsHistory for activity.
    * The outer Mobile authorization may use the linked signer, while the inner withdrawal must be signed
    * by the owner of the same subaccount. This method never dispatches an Engine withdrawal directly.
    *
-   * The recommended app recipe builds a new owner-signed withdrawal and submits it once, without
+   * Use {@link sendTip} to build and submit a new owner-signed withdrawal once, without
    * retaining signed requests, replaying them, or automatically reconfirming fees. Show a resolved
    * receipt's progress or completion; show `failed`, including `FEE_TOO_LOW`, as failed. Sending a new
    * Tip after a failed receipt requires a fresh fee quote, user confirmation, and new owner signature.

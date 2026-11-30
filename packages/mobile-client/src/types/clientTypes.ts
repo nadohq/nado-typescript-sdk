@@ -2357,6 +2357,19 @@ export interface MobileSubmitTipParams extends MobileSignedRequestParams {
   expectedVersion?: string;
 }
 
+/**
+ * Params for {@link MobileClient.sendTip}, which builds a new owner-signed withdrawal before submission.
+ * Signing context is explicit, as with other Mobile methods. An optional nonce authenticates only the
+ * outer Mobile request; the Engine withdrawal obtains its own transaction nonce.
+ */
+export interface MobileSendTipParams extends Omit<
+  MobileSubmitTipParams,
+  'withdrawal' | 'withdrawalSignature' | 'expectedVersion'
+> {
+  /** Net recipient amount in native USDT0 units (six decimals), excluding the confirmed fee. */
+  amount: BigNumberish;
+}
+
 /** Gateway outcome attached to a durable Tip, including a rejected or unknown execute attempt. */
 export interface MobileTipGatewayResult {
   /** Authoritative Gateway outcome; a rejected attempt can coexist with a Tip requiring review. */

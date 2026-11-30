@@ -42,6 +42,8 @@
   "types": "./dist/index.d.ts",
   "dependencies": {
     "@msgpack/msgpack": "3.1.3",
+    "@nadohq/engine-client": "^0.84.0",
+    "@nadohq/indexer-client": "^0.84.0",
     "@nadohq/shared": "^0.84.0",
     "axios": "1.21.1"
   },
