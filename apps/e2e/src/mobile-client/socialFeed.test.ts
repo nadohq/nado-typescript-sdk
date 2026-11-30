@@ -9,7 +9,6 @@ import {
   MobileClient,
   MobileSocialFeedAuthor,
   MobileSocialFeedPage,
-  MobileSocialFeedType,
 } from '@nadohq/mobile-client';
 import { Subaccount, subaccountFromHex } from '@nadohq/shared';
 import assert from 'node:assert/strict';
@@ -36,8 +35,6 @@ import {
 } from '../utils/testConstants';
 import { RunContext } from '../utils/types';
 
-const legacyFeedTypes: MobileSocialFeedType[] = [...MOBILE_SOCIAL_FEED_TYPES];
-
 void describe(
   '[mobile-client]: social feed',
   { timeout: TEST_TIMEOUTS.LONG },
@@ -56,7 +53,7 @@ void describe(
       mobile = new MobileClient({ url: tc.endpoints.mobile });
     });
 
-    void test('accepts legacy social feed types without the public Tip capability', async () => {
+    void test('accepts each common feed filter without enabling public Tips', async () => {
       for (const feedType of MOBILE_SOCIAL_FEED_TYPES) {
         const page = await mobile.getForYouFeed({
           feedTypes: [feedType],
@@ -194,13 +191,6 @@ void describe(
           assert.equal(badge.snapshotId, page.cohort.snapshotId);
         }
       }
-      assertPage(
-        await mobile.getTopTradersFeed({
-          viewAs,
-          feedTypes: legacyFeedTypes,
-          limit: 2,
-        }),
-      );
     });
 
     void test('reads Friends and updates without a wallet, including an unregistered account', async () => {
@@ -216,7 +206,6 @@ void describe(
       assert.equal(empty.items.length, 0);
       const friends = await mobile.getFriendsFeed({
         viewAs,
-        feedTypes: legacyFeedTypes,
         limit: 2,
       });
       assertPage(friends);
@@ -228,7 +217,6 @@ void describe(
       if (friends.nextCursor !== null) {
         const next = await mobile.getFriendsFeed({
           viewAs,
-          feedTypes: legacyFeedTypes,
           limit: 2,
           sessionId,
           viewerToken,
@@ -252,7 +240,6 @@ void describe(
       const page = await mobile.getProfileFeed({
         subaccount: viewAs,
         viewAs,
-        feedTypes: legacyFeedTypes,
         limit: 2,
       });
       assertPage(page);
@@ -270,26 +257,20 @@ void describe(
     });
 
     void test('reads market content', async () => {
-      const params = {
+      const page = await mobile.getMarketFeed({
         productId: TEST_PRODUCT_IDS.PERP_BTC,
         viewAs,
         limit: 2,
-      };
-      for (const page of [
-        await mobile.getMarketFeed(params),
-        await mobile.getMarketFeed({ ...params, feedTypes: legacyFeedTypes }),
-      ]) {
-        assertPage(page);
-        for (const item of page.items) {
-          assert.ok(item.market);
-          assert.equal(item.market.productId, TEST_PRODUCT_IDS.PERP_BTC);
-        }
+      });
+      assertPage(page);
+      for (const item of page.items) {
+        assert.ok(item.market);
+        assert.equal(item.market.productId, TEST_PRODUCT_IDS.PERP_BTC);
       }
     });
 
     void test('reads a real author, position, and direct item session', async (context) => {
       const page = await mobile.getForYouFeed({
-        feedTypes: legacyFeedTypes,
         limit: 2,
       });
       const item = page.items.find(
@@ -309,16 +290,13 @@ void describe(
       assertPage(authorPage);
       const positionId =
         item.kind === 'trade_row' ? item.positionId : item.position.positionId;
-      const positionParams = { positionId, viewAs, limit: 2 };
-      for (const positionPage of [
-        await mobile.getPositionFeed(positionParams),
+      assertPage(
         await mobile.getPositionFeed({
-          ...positionParams,
-          feedTypes: legacyFeedTypes,
+          positionId,
+          viewAs,
+          limit: 2,
         }),
-      ]) {
-        assertPage(positionPage);
-      }
+      );
       const detail = await mobile.getFeedItem({
         itemId: item.id,
         commentPreviewLimit: 0,
@@ -380,7 +358,10 @@ function assertPage(page: MobileSocialFeedPage) {
       ['trade_card', 'trade_row', 'post', 'reply'],
       'item.kind',
     );
-    assert.ok(item.kind !== 'tip', 'Legacy Feed sessions must omit Tips.');
+    assert.ok(
+      item.kind !== 'tip',
+      'Feed sessions without Tips enabled must omit Tip items.',
+    );
     assertFeedAuthor(item.author);
     if (item.market === null) {
       assert.equal(item.kind, 'reply');
