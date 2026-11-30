@@ -47,7 +47,7 @@ void describe(
   '[engine-client]: order signer lifecycle',
   { timeout: TEST_TIMEOUTS.LONG },
   () => {
-    let tc: RunContext;
+    let ctx: RunContext;
     let farBidPrice: BigNumber;
     let orderSignerWalletClient: WalletClientWithAccount;
     let orderSignerParams: EngineExecuteRequestParamsByType['add_order_signer'];
@@ -71,10 +71,10 @@ void describe(
     before(async () => {
       await delay(TEST_DELAYS.LONG);
 
-      tc = createTestContext();
+      ctx = createTestContext();
 
       orderSignerWalletClient = createWalletClient({
-        chain: tc.walletClient.chain,
+        chain: ctx.walletClient.chain,
         account: privateKeyToAccount(generatePrivateKey()),
         transport: http(),
       });
@@ -83,26 +83,26 @@ void describe(
         orderSignerWalletClient.account.address,
       );
       orderSignerParams = {
-        chainId: tc.chainId,
+        chainId: ctx.chainId,
         signer: subaccountToHex({
           subaccountOwner: orderSignerWalletClient.account.address,
           subaccountName: '',
         }),
-        subaccountOwner: tc.walletClientAddress,
+        subaccountOwner: ctx.walletClientAddress,
         subaccountName: TEST_SUBACCOUNT_NAME,
-        verifyingAddr: tc.endpointAddr,
+        verifyingAddr: ctx.endpointAddr,
       };
 
-      const rateLimit = await tc.indexer.getOrderSignerRateLimit({
+      const rateLimit = await ctx.indexer.getOrderSignerRateLimit({
         subaccount: {
-          subaccountOwner: tc.walletClientAddress,
+          subaccountOwner: ctx.walletClientAddress,
           subaccountName: TEST_SUBACCOUNT_NAME,
         },
       });
       debugPrint('Order signer rate limit', rateLimit);
       hasRemainingAdds = rateLimit.remainingTxs.gt(0);
 
-      const markets = await tc.engine.getAllMarkets();
+      const markets = await ctx.engine.getAllMarkets();
       const oraclePrice = markets.find(
         (m) => m.productId === TEST_PRODUCT_IDS.SPOT_BTC,
       )!.product.oraclePrice;
@@ -111,12 +111,12 @@ void describe(
     });
 
     after(async () => {
-      tc.engine.setLinkedSigner(null);
+      ctx.engine.setLinkedSigner(null);
 
       // Best-effort delete so a failed run doesn't leave the signer on the shared subaccount;
       // the 15-signer cap would otherwise block every later run
       try {
-        await tc.engine.deleteOrderSigner(orderSignerParams);
+        await ctx.engine.deleteOrderSigner(orderSignerParams);
       } catch (error) {
         const isAlreadyDeleted =
           error instanceof EngineServerFailureError &&
@@ -127,11 +127,11 @@ void describe(
       }
 
       await cleanupTestState(
-        { engine: tc.engine, trigger: tc.trigger },
+        { engine: ctx.engine, trigger: ctx.trigger },
         {
-          subaccountOwner: tc.walletClientAddress,
-          endpointAddr: tc.endpointAddr,
-          chainId: tc.chainId,
+          subaccountOwner: ctx.walletClientAddress,
+          endpointAddr: ctx.endpointAddr,
+          chainId: ctx.chainId,
         },
       );
     });
@@ -139,14 +139,14 @@ void describe(
     beforeEach(async () => {
       // Tests that sign with the order signer opt in explicitly; a failed assertion must not
       // leave it installed for the next test
-      tc.engine.setLinkedSigner(null);
+      ctx.engine.setLinkedSigner(null);
       await delay(TEST_DELAYS.STANDARD);
     });
 
     void test('addOrderSigner adds the signer', async (context) => {
       if (skipIfAddLimitReached(context)) return;
 
-      const result = await tc.engine.addOrderSigner(orderSignerParams);
+      const result = await ctx.engine.addOrderSigner(orderSignerParams);
 
       debugPrint('Add order signer result', result);
       assertDefined(result, 'addOrderSignerResult');
@@ -156,8 +156,8 @@ void describe(
     void test('getOrderSigners lists the new signer', async (context) => {
       if (skipIfAddLimitReached(context)) return;
 
-      const result = await tc.engine.getOrderSigners({
-        subaccountOwner: tc.walletClientAddress,
+      const result = await ctx.engine.getOrderSigners({
+        subaccountOwner: ctx.walletClientAddress,
         subaccountName: TEST_SUBACCOUNT_NAME,
       });
 
@@ -173,10 +173,10 @@ void describe(
 
       // Wait for the engine to propagate before signing with the order signer
       await delay(TEST_DELAYS.LONG);
-      tc.engine.setLinkedSigner(orderSignerWalletClient);
+      ctx.engine.setLinkedSigner(orderSignerWalletClient);
 
       const order: EngineOrderParams = {
-        subaccountOwner: tc.walletClientAddress,
+        subaccountOwner: ctx.walletClientAddress,
         subaccountName: TEST_SUBACCOUNT_NAME,
         amount: addDecimals(0.01),
         expiration: getExpiration(),
@@ -184,9 +184,9 @@ void describe(
         appendix: packOrderAppendix({ orderExecutionType: 'default' }),
       };
 
-      const placeResult = await tc.engine.placeOrder({
+      const placeResult = await ctx.engine.placeOrder({
         verifyingAddr: getOrderVerifyingAddress(TEST_PRODUCT_IDS.SPOT_BTC),
-        chainId: tc.chainId,
+        chainId: ctx.chainId,
         productId: TEST_PRODUCT_IDS.SPOT_BTC,
         order,
         nonce: getOrderNonce(),
@@ -201,13 +201,13 @@ void describe(
 
       await delay(TEST_DELAYS.STANDARD);
 
-      const cancelResult = await tc.engine.cancelOrders({
-        subaccountOwner: tc.walletClientAddress,
+      const cancelResult = await ctx.engine.cancelOrders({
+        subaccountOwner: ctx.walletClientAddress,
         subaccountName: TEST_SUBACCOUNT_NAME,
         productIds: [TEST_PRODUCT_IDS.SPOT_BTC],
         digests: [placeResult.data.digest],
-        verifyingAddr: tc.endpointAddr,
-        chainId: tc.chainId,
+        verifyingAddr: ctx.endpointAddr,
+        chainId: ctx.chainId,
       });
 
       debugPrint('Cancel order result', cancelResult);
@@ -221,10 +221,10 @@ void describe(
     void test('the order signer cannot manage order signers', async (context) => {
       if (skipIfAddLimitReached(context)) return;
 
-      tc.engine.setLinkedSigner(orderSignerWalletClient);
+      ctx.engine.setLinkedSigner(orderSignerWalletClient);
 
       await assert.rejects(
-        tc.engine.deleteOrderSigner(orderSignerParams),
+        ctx.engine.deleteOrderSigner(orderSignerParams),
         (error: unknown) => {
           debugPrint('Order signer self-delete error', error);
           // The engine must refuse the signer; a transport error would not prove that
@@ -233,8 +233,8 @@ void describe(
         'an order signer must not be able to delete itself',
       );
 
-      const orderSigners = await tc.engine.getOrderSigners({
-        subaccountOwner: tc.walletClientAddress,
+      const orderSigners = await ctx.engine.getOrderSigners({
+        subaccountOwner: ctx.walletClientAddress,
         subaccountName: TEST_SUBACCOUNT_NAME,
       });
       assert.ok(
@@ -246,7 +246,7 @@ void describe(
     void test('deleteOrderSigner removes the signer', async (context) => {
       if (skipIfAddLimitReached(context)) return;
 
-      const result = await tc.engine.deleteOrderSigner(orderSignerParams);
+      const result = await ctx.engine.deleteOrderSigner(orderSignerParams);
 
       debugPrint('Delete order signer result', result);
       assert.equal(
@@ -257,8 +257,8 @@ void describe(
 
       await delay(TEST_DELAYS.LONG);
 
-      const orderSigners = await tc.engine.getOrderSigners({
-        subaccountOwner: tc.walletClientAddress,
+      const orderSigners = await ctx.engine.getOrderSigners({
+        subaccountOwner: ctx.walletClientAddress,
         subaccountName: TEST_SUBACCOUNT_NAME,
       });
       assert.ok(
