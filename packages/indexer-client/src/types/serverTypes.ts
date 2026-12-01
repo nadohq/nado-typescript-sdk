@@ -515,6 +515,7 @@ export interface IndexerServerQuotePriceResponse {
 export interface IndexerServerLinkedSignerResponse {
   total_tx_limit: string;
   remaining_tx: string;
+  // Seconds, zero unless remaining_tx is 0
   wait_time: string;
   signer: string;
 }
@@ -522,6 +523,7 @@ export interface IndexerServerLinkedSignerResponse {
 export interface IndexerServerOrderSignerRateLimitResponse {
   total_tx_limit: string;
   remaining_tx: string;
+  // Seconds, zero unless remaining_tx is 0
   wait_time: string;
   // 20-byte addresses
   order_signers: string[];
