@@ -23,7 +23,6 @@ import {
   assertNonNegativeInteger,
   assertNullableString,
 } from '../utils/assertions';
-import { capturePublicQuery } from '../utils/capturePublicQuery';
 import { delay } from '../utils/delay';
 import { getMobileSignedParams } from '../utils/getMobileSignedParams';
 import { createTestContext } from '../utils/runWithContext';
@@ -61,72 +60,49 @@ void describe(
             limit: 20,
           }),
       ]) {
-        const page = await capturePublicQuery(mobile, request);
-        const wireItems = page.wire.items;
-        assertArray(wireItems, 'wire Feed items');
-        assert.deepEqual(
-          page.result.items.map((item) => item.id),
-          wireItems.map((item) => asRecord(item).id),
-        );
-        for (const [index, item] of page.result.items.entries()) {
-          if (item.kind === 'tip')
-            assertPublicTip(item, asRecord(wireItems[index]));
+        const page = await request();
+        assert.ok(Array.isArray(page.items));
+        for (const item of page.items) {
+          if (item.kind === 'tip') assertPublicTip(item);
         }
       }
     });
 
     void test('filters public Tips and preserves the filter while paging', async () => {
-      const page = await capturePublicQuery(mobile, () =>
-        mobile.getForYouFeed({
-          viewAs,
-          feedTypes: tipOnlyFeedTypes,
-          limit: 20,
-        }),
-      );
-      const wireItems = page.wire.items;
-      assertArray(wireItems, 'wire Tip items');
-      assert.deepEqual(
-        page.result.items.map((item) => item.id),
-        wireItems.map((item) => asRecord(item).id),
-      );
-      for (const [index, item] of page.result.items.entries()) {
+      const page = await mobile.getForYouFeed({
+        viewAs,
+        feedTypes: tipOnlyFeedTypes,
+        limit: 20,
+      });
+      assert.ok(Array.isArray(page.items));
+      for (const item of page.items) {
         assert.ok(item.kind === 'tip');
-        assertPublicTip(item, asRecord(wireItems[index]));
+        assertPublicTip(item);
       }
-      if (page.result.nextCursor !== null) {
+      if (page.nextCursor !== null) {
         const next = await mobile.getForYouFeed({
           viewAs,
           feedTypes: tipOnlyFeedTypes,
           limit: 20,
-          cursor: page.result.nextCursor,
-          sessionId: page.result.readSession.sessionId,
-          viewerToken: page.result.readSession.viewerToken,
+          cursor: page.nextCursor,
+          sessionId: page.readSession.sessionId,
+          viewerToken: page.readSession.viewerToken,
         });
-        assert.equal(
-          next.readSession.sessionId,
-          page.result.readSession.sessionId,
-        );
+        assert.equal(next.readSession.sessionId, page.readSession.sessionId);
         for (const item of next.items) assert.equal(item.kind, 'tip');
       }
     });
 
     void test('accepts the Tips-only filter on the Top Traders feed', async () => {
-      const page = await capturePublicQuery(mobile, () =>
-        mobile.getTopTradersFeed({
-          viewAs,
-          feedTypes: tipOnlyFeedTypes,
-          limit: 20,
-        }),
-      );
-      const wireItems = page.wire.items;
-      assertArray(wireItems, 'wire Top Traders Tip items');
-      assert.deepEqual(
-        page.result.items.map((item) => item.id),
-        wireItems.map((item) => asRecord(item).id),
-      );
-      for (const [index, item] of page.result.items.entries()) {
+      const page = await mobile.getTopTradersFeed({
+        viewAs,
+        feedTypes: tipOnlyFeedTypes,
+        limit: 20,
+      });
+      assert.ok(Array.isArray(page.items));
+      for (const item of page.items) {
         assert.ok(item.kind === 'tip');
-        assertPublicTip(item, asRecord(wireItems[index]));
+        assertPublicTip(item);
       }
     });
 
@@ -222,19 +198,17 @@ void describe(
     void test('resolves a live Tip by payment ID and public Feed ID in the same session', async (testContext) => {
       const detail = await getLiveTipDetail(mobile, viewAs, testContext);
       if (!detail) return;
-      const byItemId = await capturePublicQuery(mobile, () =>
-        mobile.getFeedItem({
-          itemId: detail.item.id,
-          sessionId: detail.readSession.sessionId,
-          viewerToken: detail.readSession.viewerToken,
-          viewAs,
-        }),
-      );
-      assert.ok(byItemId.result.item.kind === 'tip');
-      assertPublicTip(byItemId.result.item, asRecord(byItemId.wire.item));
-      assert.equal(byItemId.result.item.tipId, detail.item.tipId);
+      const byItemId = await mobile.getFeedItem({
+        itemId: detail.item.id,
+        sessionId: detail.readSession.sessionId,
+        viewerToken: detail.readSession.viewerToken,
+        viewAs,
+      });
+      assert.ok(byItemId.item.kind === 'tip');
+      assertPublicTip(byItemId.item);
+      assert.equal(byItemId.item.tipId, detail.item.tipId);
       assert.equal(
-        byItemId.result.readSession.sessionId,
+        byItemId.readSession.sessionId,
         detail.readSession.sessionId,
       );
     });
@@ -294,33 +268,12 @@ void describe(
       assert.ok(rootItemId);
       let page: MobileSocialFeedCommentsPage;
       try {
-        const captured = await capturePublicQuery(mobile, () =>
-          mobile.getFeedComments({
-            rootItemId,
-            viewAs,
-            anchorTipItemId: detail.item.id,
-            limit: 2,
-          }),
-        );
-        page = captured.result;
-        const wireGroups = captured.wire.comments;
-        assertArray(wireGroups, 'wire mixed thread groups');
-        assert.deepEqual(
-          page.comments.map((group) => ({
-            id: group.id,
-            kind: group.kind,
-            replies: group.replies.map((reply) => reply.id),
-          })),
-          wireGroups.map((value) => {
-            const group = asRecord(value);
-            assertArray(group.replies, 'wire group replies');
-            return {
-              id: group.id,
-              kind: group.kind,
-              replies: group.replies.map((reply) => asRecord(reply).id),
-            };
-          }),
-        );
+        page = await mobile.getFeedComments({
+          rootItemId,
+          viewAs,
+          anchorTipItemId: detail.item.id,
+          limit: 2,
+        });
       } catch (error: unknown) {
         if (isContentUnavailable(error)) {
           testContext.skip(
@@ -344,27 +297,20 @@ void describe(
     void test('reads Tip update patches using its detail session', async (testContext) => {
       const detail = await getLiveTipDetail(mobile, viewAs, testContext);
       if (!detail) return;
-      const updates = await capturePublicQuery(mobile, () =>
-        mobile.getFeedUpdates({
-          sessionId: detail.readSession.sessionId,
-          viewerToken: detail.readSession.viewerToken,
-          visibleItemIds: [detail.item.id],
-          visiblePositionIds: [],
-          viewportRevision: 0,
-          requestSeq: 1,
-        }),
-      );
-      const wirePatches = updates.wire.item_patches;
-      assertArray(wirePatches, 'wire Tip patches');
-      const wirePatch = wirePatches
-        .map((patch) => asRecord(patch, 'wire Tip patch'))
-        .find((patch) => patch.item_id === detail.item.id);
-      const patch = updates.result.itemPatches.find(
+      const updates = await mobile.getFeedUpdates({
+        sessionId: detail.readSession.sessionId,
+        viewerToken: detail.readSession.viewerToken,
+        visibleItemIds: [detail.item.id],
+        visiblePositionIds: [],
+        viewportRevision: 0,
+        requestSeq: 1,
+      });
+      const patch = updates.itemPatches.find(
         (candidate) => candidate.itemId === detail.item.id,
       );
-      if (!wirePatch) {
+      if (!patch) {
         assert.ok(
-          updates.result.unavailableTargets.some(
+          updates.unavailableTargets.some(
             (target) => target.id === detail.item.id,
           ),
           'A readable Tip must produce its requested update patch.',
@@ -375,33 +321,6 @@ void describe(
         return;
       }
       assert.ok(patch);
-      for (const [clientKey, wireKey] of [
-        ['originPostId', 'origin_post_id'],
-        ['originAvailability', 'origin_availability'],
-        ['original', 'original'],
-        ['sender', 'sender'],
-        ['recipient', 'recipient'],
-      ] as const) {
-        assert.equal(
-          Object.hasOwn(patch, clientKey),
-          Object.hasOwn(wirePatch, wireKey),
-        );
-      }
-      assert.equal(patch.originPostId, wirePatch.origin_post_id);
-      assert.equal(patch.originAvailability, wirePatch.origin_availability);
-      if (patch.sender)
-        assert.equal(
-          subaccountToHex(patch.sender.subaccount),
-          asRecord(wirePatch.sender).subaccount,
-        );
-      if (patch.recipient)
-        assert.equal(
-          subaccountToHex(patch.recipient.subaccount),
-          asRecord(wirePatch.recipient).subaccount,
-        );
-      if (patch.original === null) assert.equal(wirePatch.original, null);
-      else if (patch.original)
-        assert.equal(patch.original.id, asRecord(wirePatch.original).id);
     });
   },
 );
@@ -433,13 +352,11 @@ async function getLiveTipDetail(
     return undefined;
   }
   try {
-    const detail = await capturePublicQuery(mobile, () =>
-      mobile.getFeedItem({ tipId: tip.tipId, viewAs }),
-    );
-    assert.ok(detail.result.item.kind === 'tip');
-    assertPublicTip(detail.result.item, asRecord(detail.wire.item));
-    assert.equal(detail.result.item.id, tip.id);
-    return { ...detail.result, item: detail.result.item };
+    const detail = await mobile.getFeedItem({ tipId: tip.tipId, viewAs });
+    assert.ok(detail.item.kind === 'tip');
+    assertPublicTip(detail.item);
+    assert.equal(detail.item.id, tip.id);
+    return { ...detail, item: detail.item };
   } catch (error: unknown) {
     if (isContentUnavailable(error)) {
       testContext.skip(
@@ -451,10 +368,7 @@ async function getLiveTipDetail(
   }
 }
 
-function assertPublicTip(
-  tip: MobileSocialFeedTip,
-  wire?: Record<string, unknown>,
-): void {
+function assertPublicTip(tip: MobileSocialFeedTip): void {
   assert.equal(tip.kind, 'tip');
   assert.notEqual(tip.id, tip.tipId);
   assertNonEmptyString(tip.id, 'Tip Feed ID');
@@ -490,28 +404,6 @@ function assertPublicTip(
   assertBoolean(tip.capabilities.canLike, 'Tip canLike');
   assertBoolean(tip.capabilities.canComment, 'Tip canComment');
   for (const reply of tip.commentPreview.items) assertTipReply(reply, tip.id);
-  if (wire) {
-    assert.equal(tip.netAmount.toFixed(), wire.net_amount_x18);
-    assert.equal(tip.tipId, wire.tip_id);
-    assert.equal(tip.originPostId, wire.origin_post_id);
-    assert.equal(tip.originAvailability, wire.origin_availability);
-    assert.equal(
-      tip.original?.id ?? null,
-      wire.original === null ? null : asRecord(wire.original).id,
-    );
-    const wirePreview = asRecord(wire.comment_preview);
-    assertArray(wirePreview.items, 'wire Tip reply preview');
-    assert.equal(tip.commentPreview.items.length, wirePreview.items.length);
-    for (const [index, reply] of tip.commentPreview.items.entries()) {
-      const wireReply = asRecord(wirePreview.items[index]);
-      assert.equal(reply.id, wireReply.id);
-      assert.equal(reply.market, wireReply.market);
-      const wireOriginal = asRecord(wireReply.original);
-      assert.equal(reply.original.id, wireOriginal.id);
-      assert.equal(reply.original.position, wireOriginal.position);
-      assert.equal(reply.original.textExcerpt, wireOriginal.text_excerpt);
-    }
-  }
 }
 
 function assertTipReply(reply: MobileSocialFeedReply, tipItemId: string): void {

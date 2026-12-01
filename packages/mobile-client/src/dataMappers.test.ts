@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { subaccountToHex } from '@nadohq/shared';
+import BigNumber from 'bignumber.js';
 import { createWalletClient, http } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { ink } from 'viem/chains';
@@ -563,6 +564,7 @@ describe('[mobile-client]: content mapping', () => {
       },
       post,
       reply,
+      makePublicTip(),
     ];
     const page = mapMobileSocialFeedPage({
       items,
@@ -1162,6 +1164,141 @@ describe('[mobile-client]: content mapping', () => {
 });
 
 describe('[mobile-client]: public Tip mapping', () => {
+  describe('content preview fields', () => {
+    const largeTotalX18 = '900719925474099312345678901';
+
+    it.each([
+      {
+        label: 'omitted',
+        fields: {},
+        canTip: undefined,
+        total: undefined,
+      },
+      {
+        label: 'disabled with a zero total',
+        fields: {
+          capabilities: { ...post.capabilities, can_tip: false },
+          public_tip_total_x18: '0',
+        },
+        canTip: false,
+        total: '0',
+      },
+      {
+        label: 'enabled with an exact large x18 total',
+        fields: {
+          capabilities: { ...post.capabilities, can_tip: true },
+          public_tip_total_x18: largeTotalX18,
+        },
+        canTip: true,
+        total: largeTotalX18,
+      },
+      {
+        label: 'a total without a Tip capability',
+        fields: { public_tip_total_x18: '0' },
+        canTip: undefined,
+        total: '0',
+      },
+      {
+        label: 'an enabled Tip capability without a total',
+        fields: { capabilities: { ...post.capabilities, can_tip: true } },
+        canTip: true,
+        total: undefined,
+      },
+    ])(
+      'preserves $label fields in lists and details',
+      ({ fields, canTip, total }) => {
+        const serverPost = { ...post, ...fields };
+        const serverCard = {
+          ...serverPost,
+          kind: 'trade_card',
+          action: 'opened',
+        } as const;
+        const items = [serverPost, serverCard];
+        const page = mapMobileSocialFeedPage({
+          items,
+          next_cursor: null,
+          watermark: 'Watermark',
+          read_session: history.read_session,
+        });
+        const mappedItems = [
+          ...page.items,
+          ...items.map(
+            (item) =>
+              mapMobileSocialFeedItemResponse({
+                item,
+                read_session: history.read_session,
+              }).item,
+          ),
+        ];
+
+        for (const item of mappedItems) {
+          if (item.kind !== 'post' && item.kind !== 'trade_card') {
+            throw new Error('Expected a post or trade card');
+          }
+          expect(Object.hasOwn(item.capabilities, 'canTip')).toBe(
+            canTip !== undefined,
+          );
+          expect(item.capabilities.canTip).toBe(canTip);
+          expect(Object.hasOwn(item, 'publicTipTotal')).toBe(
+            total !== undefined,
+          );
+          if (total !== undefined) {
+            expect(BigNumber.isBigNumber(item.publicTipTotal)).toBe(true);
+            expect(item.publicTipTotal?.toFixed()).toBe(total);
+          }
+        }
+      },
+    );
+
+    it('preserves missing capabilities and explicit Tip fields through updates', () => {
+      const base = {
+        item_id: post.id,
+        author: post.author,
+        version: '2',
+        display_at_ms: post.display_at_ms,
+      };
+      const updates = mapMobileSocialFeedUpdates({
+        item_patches: [
+          base,
+          { ...base, capabilities: post.capabilities },
+          {
+            ...base,
+            capabilities: { ...post.capabilities, can_tip: false },
+            public_tip_total_x18: '0',
+          },
+          {
+            ...base,
+            capabilities: { ...post.capabilities, can_tip: true },
+            public_tip_total_x18: largeTotalX18,
+          },
+        ],
+        position_patches: [],
+        unavailable_targets: [],
+        new_items_count: 0,
+        update_cursor: 'Next',
+        reset: true,
+        viewport_revision: 0,
+        request_seq: 1,
+      });
+      const [omitted, capabilitiesOnly, disabled, enabled] =
+        updates.itemPatches;
+
+      expect(omitted).not.toHaveProperty('capabilities');
+      expect(omitted).not.toHaveProperty('publicTipTotal');
+      expect(capabilitiesOnly.capabilities).toEqual({
+        canLike: true,
+        canComment: true,
+        canRecordView: true,
+      });
+      expect(capabilitiesOnly.capabilities).not.toHaveProperty('canTip');
+      expect(capabilitiesOnly).not.toHaveProperty('publicTipTotal');
+      expect(disabled.capabilities).toHaveProperty('canTip', false);
+      expect(disabled.publicTipTotal?.toFixed()).toBe('0');
+      expect(enabled.capabilities).toHaveProperty('canTip', true);
+      expect(enabled.publicTipTotal?.toFixed()).toBe(largeTotalX18);
+    });
+  });
+
   describe('mapMobileSocialFeedTip', () => {
     it('retains exact x18 amounts, payment identity, and nullable profile and origin fields', () => {
       const server = makePublicTip();
@@ -1408,8 +1545,18 @@ describe('[mobile-client]: public Tip mapping', () => {
         avatarUrl: null,
       });
       expect(mapped.recipient?.displayName).toBe('Bob');
+      if (mapped.sender === undefined || mapped.recipient === undefined) {
+        throw new Error('Expected both Tip participants');
+      }
+      expect(subaccountToHex(mapped.sender.subaccount)).toBe(
+        source.sender.subaccount,
+      );
+      expect(subaccountToHex(mapped.recipient.subaccount)).toBe(
+        source.recipient.subaccount,
+      );
       expect(mapped.originPostId).toBe(post.id);
       expect(mapped.originAvailability).toBe('available');
+      expect(mapped.original?.id).toBe(source.original.id);
       expect(mapped.original?.position?.notional.toFixed()).toBe(
         '10200000000000000000000',
       );
