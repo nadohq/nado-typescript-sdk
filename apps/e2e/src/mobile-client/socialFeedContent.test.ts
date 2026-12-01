@@ -198,15 +198,15 @@ void describe(
       const page = await mobile.getForYouFeed({ viewAs, limit: 20 });
       const item = page.items.find(
         (candidate) =>
-          candidate.kind !== 'trade_row' && candidate.kind !== 'tip',
+          candidate.kind === 'post' || candidate.kind === 'trade_card',
       );
       if (!item) {
         context.skip(
-          'No published post, trade card, or reply is available for thread navigation.',
+          'No published post or trade card is available for thread navigation.',
         );
         return;
       }
-      const rootItemId = item.kind === 'reply' ? item.rootItemId : item.id;
+      const rootItemId = item.id;
       const detail = await mobile.getFeedItem({ itemId: rootItemId, viewAs });
       const session = getSessionParams(detail.readSession);
       const comments = await mobile.getFeedComments({
@@ -218,10 +218,12 @@ void describe(
         comments: comments.comments,
         totalCount: comments.totalCount,
         anchorReplyId: comments.anchorReplyId,
+        anchorTipItemId: comments.anchorTipItemId,
       });
       assert.equal(comments.readSession.sessionId, session.sessionId);
       assert.equal(comments.readSession.viewerToken, session.viewerToken);
       assert.equal(comments.anchorReplyId, null);
+      assert.equal(comments.anchorTipItemId, null);
       assertNonNegativeInteger(comments.totalCount, 'comments.totalCount');
       assertNonNegativeInteger(
         comments.topLevelCount,
@@ -230,25 +232,37 @@ void describe(
       assert.ok(comments.comments.length <= 1);
       assert.ok(comments.totalCount >= comments.topLevelCount);
       for (const comment of comments.comments) {
-        assert.ok(comment.kind === 'reply');
-        assert.equal(comment.rootItemId, rootItemId);
-        assert.equal(comment.replyToItemId, undefined);
-        assert.equal(comment.replyToAuthor, null);
+        assert.ok(comment.kind === 'reply' || comment.kind === 'tip');
+        if (comment.kind === 'reply') {
+          assert.equal(comment.rootItemId, rootItemId);
+          assert.equal(comment.replyToItemId, undefined);
+          assert.equal(comment.replyToAuthor, null);
+          assertEnumMember(
+            comment.attachmentStatus,
+            MOBILE_SOCIAL_FEED_ATTACHMENT_STATUSES,
+            'comment.attachmentStatus',
+          );
+        }
         assert.ok(Array.isArray(comment.replies));
         const ancestors = new Set([comment.id]);
         for (const descendant of comment.replies) {
-          assert.equal(descendant.rootItemId, rootItemId);
-          assert.ok(
-            descendant.replyToItemId && ancestors.has(descendant.replyToItemId),
+          assert.equal(descendant.kind, 'reply');
+          assert.equal(
+            descendant.rootItemId,
+            comment.kind === 'tip' ? comment.id : rootItemId,
           );
+          if (
+            comment.kind === 'reply' ||
+            descendant.replyToItemId !== undefined
+          ) {
+            assert.ok(
+              descendant.replyToItemId &&
+                ancestors.has(descendant.replyToItemId),
+            );
+          }
           assert.ok(!Object.hasOwn(descendant, 'replies'));
           ancestors.add(descendant.id);
         }
-        assertEnumMember(
-          comment.attachmentStatus,
-          MOBILE_SOCIAL_FEED_ATTACHMENT_STATUSES,
-          'comment.attachmentStatus',
-        );
       }
       if (comments.nextCursor !== null) {
         const next = await mobile.getFeedComments({
@@ -259,18 +273,28 @@ void describe(
         });
         assert.equal(next.readSession.sessionId, session.sessionId);
       }
-      if (comments.comments[0]) {
+      const firstGroup = comments.comments[0];
+      if (firstGroup) {
+        const anchor =
+          firstGroup.kind === 'tip'
+            ? { anchorTipItemId: firstGroup.id }
+            : { anchorReplyId: firstGroup.id };
         const anchored = await mobile.getFeedComments({
           rootItemId,
           ...session,
-          anchorReplyId: comments.comments[0].id,
+          ...anchor,
           limit: 1,
         });
-        assert.equal(anchored.anchorReplyId, comments.comments[0].id);
+        assert.equal(
+          anchored.anchorReplyId,
+          firstGroup.kind === 'reply' ? firstGroup.id : null,
+        );
+        assert.equal(
+          anchored.anchorTipItemId,
+          firstGroup.kind === 'tip' ? firstGroup.id : null,
+        );
         assert.ok(
-          anchored.comments.some(
-            (comment) => comment.id === comments.comments[0].id,
-          ),
+          anchored.comments.some((comment) => comment.id === firstGroup.id),
         );
         if (anchored.previousCursor !== null) {
           const previous = await mobile.getFeedComments({

@@ -190,7 +190,6 @@ import {
   MobileServerTipSenderCost,
   MobileServerTipWithdrawal,
   MobileSocialFeedMention,
-  MobileSocialFeedTipEnabledType,
 } from './types/serverModelTypes';
 import {
   MobileServerCreatorEarningsSummaryResponse,
@@ -1413,11 +1412,9 @@ export function mapMobileSocialFeedUpdates(
  * @param params - Client filters and session pagination.
  * @returns Wire fields; undefined options are omitted when serialized to JSON.
  */
-export function mapMobileSocialFeedListParamsToServer<
-  FeedType extends MobileSocialFeedTipEnabledType,
->(
-  params: MobileSocialFeedListParams<FeedType>,
-): MobileServerSocialFeedListParams<FeedType> {
+export function mapMobileSocialFeedListParamsToServer(
+  params: MobileSocialFeedListParams,
+): MobileServerSocialFeedListParams {
   return {
     feed_types: params.feedTypes,
     minimum_notional: params.minimumNotional,

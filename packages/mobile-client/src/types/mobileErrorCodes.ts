@@ -50,7 +50,7 @@ export const MOBILE_ERROR_CODES = {
   INVALID_NOTIFICATION_REQUEST: 6204,
   /** Wallet already has the maximum number of active device registrations. */
   NOTIFICATION_DEVICE_LIMIT: 6205,
-  /** Feed filters are invalid, including a Tips-only filter without Tips enabled. Fix the request before retrying. */
+  /** Feed filters are invalid. Fix the request before retrying. */
   INVALID_FEED_FILTER: 6300,
   /** Feed cursor is malformed or bound to a different filter. Discard it and restart from the first page. */
   INVALID_FEED_CURSOR: 6301,
@@ -64,7 +64,7 @@ export const MOBILE_ERROR_CODES = {
   SOCIAL_FEED_DRAWING_EXISTS: 6305,
   /** Drawing nonce is stale or reused for different content. Re-read before retrying. */
   STALE_SOCIAL_FEED_DRAWING_UPDATE: 6306,
-  /** Invalid social feed parameters, selectors, mutually exclusive anchors, or Tip targets without Tips enabled. */
+  /** Invalid social feed parameters, selectors, or mutually exclusive anchors. */
   INVALID_SOCIAL_FEED_PARAMS: 6310,
   /** Session, credential, viewing account, cursor, source, Tips capability, or viewport mismatch; also a request sequence or viewport revision rollback. */
   SOCIAL_FEED_SESSION_MISMATCH: 6311,

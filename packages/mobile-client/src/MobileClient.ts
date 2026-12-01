@@ -427,8 +427,7 @@ export class MobileClient {
 
   /**
    * Fetches chronological For You recommendations with server-side author/thread constraints.
-   * Set includeTips for a new public-Tip session; pagination may omit it to inherit that capability.
-   * Changing the capability requires a new session and cursor. Market or minimum-notional filters exclude Tips.
+   * Includes public Tips by default. Market or minimum-notional filters exclude Tips.
    * Always public, with optional viewAs for relationship state. Preserve the session, viewAs, filters, and limit
    * when paging, including through empty pages with a nextCursor. A 6312 error requires a refresh.
    * @param params - Filters, pagination, optional viewing account, and browser credential; no signing identity.
@@ -441,7 +440,7 @@ export class MobileClient {
   ): Promise<MobileSocialFeedRankedPage> {
     const body: MobileServerPublicQueryRequest<'for_you_feed'> = {
       type: 'for_you_feed',
-      include_tips: params.includeTips,
+      include_tips: true,
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),
       ...mapMobileSocialFeedReadParamsToServer(params),
@@ -483,7 +482,7 @@ export class MobileClient {
   ): Promise<MobileSocialFeedRankedPage> {
     const body: MobileServerPublicQueryRequest<'friends_feed'> = {
       type: 'friends_feed',
-      include_tips: params.includeTips,
+      include_tips: true,
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),
       view_as: subaccountToHex(params.viewAs),
@@ -558,8 +557,7 @@ export class MobileClient {
   /**
    * Reads one item visible to viewAs, including that account's own hidden content.
    * Creates an item session directly when sessionId is omitted.
-   * Select exactly one public itemId or payment tipId. Public Tips require includeTips on a new session;
-   * reused sessions inherit their capability when the option is omitted.
+   * Select exactly one public itemId or payment tipId. Public Tips are supported by default.
    * Reading does not increment views; use {@link recordFeedViews} independently when reporting views.
    * @param params - Public item or payment UUID, preview limit, and optional existing session/read identity.
    * @returns The complete item and authorized reading session.
@@ -573,7 +571,7 @@ export class MobileClient {
       type: 'feed_item',
       item_id: params.itemId,
       tip_id: params.tipId,
-      include_tips: params.includeTips,
+      include_tips: true,
       comment_preview_limit: params.commentPreviewLimit,
       session_id: params.sessionId,
       ...mapMobileSocialFeedReadParamsToServer(params),
@@ -591,7 +589,7 @@ export class MobileClient {
    * if the item version is unchanged.
    * Null clears only nullable fields. On reset, an omitted publicTipTotal clears its prior display value;
    * other omitted fields remain unchanged. Retain a Tip's immutable payment identifiers and amount.
-   * Tips inherit their capability from the session. Stop polling off-screen and refresh on error 6312.
+   * Stop polling off-screen and refresh on error 6312.
    * @param params - Session, visible IDs, update baseline, sequence, and matching read identity.
    * @returns Item/position patches, revoked targets, and a new-content hint.
    * @throws {MobileServerFailureError} On invalid or unauthorized targets, session expiry, or unavailable data.
@@ -801,7 +799,7 @@ export class MobileClient {
    * Reads complete Reply or Tip groups in server order with bidirectional pagination; the limit counts groups.
    * Ordinary hot replies may lead the thread; Tips rank by amount and occupy positions 2, 5, 8, and so on.
    * Descendants and standalone-Tip replies remain oldest first. Never re-sort or split a returned group.
-   * Enable includeTips on a new session to read mixed threads. A Tip anchor is its public Feed UUID;
+   * Mixed threads include Tips by default. A Tip anchor is its public Feed UUID;
    * to find a Tip descendant in an original-post thread, anchor the Tip group then inspect its replies.
    * Preview cursors open the first complete group page in the same snapshot; do not prepend preview items.
    * Independent reads create a public-only session; reused sessions retain their original scope.
@@ -820,7 +818,7 @@ export class MobileClient {
       cursor: params.cursor,
       anchor_reply_id: params.anchorReplyId,
       anchor_tip_item_id: params.anchorTipItemId,
-      include_tips: params.includeTips,
+      include_tips: true,
       limit: params.limit,
       session_id: params.sessionId,
       ...mapMobileSocialFeedReadParamsToServer(params),

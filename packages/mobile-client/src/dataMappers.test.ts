@@ -1877,10 +1877,16 @@ describe('[mobile-client]: position and image transport', () => {
       viewerToken: page.readSession.viewerToken,
     });
     expect(requests).toEqual([
-      { type: 'feed_comments', root_item_id: post.id, limit: 1 },
       {
         type: 'feed_comments',
         root_item_id: post.id,
+        include_tips: true,
+        limit: 1,
+      },
+      {
+        type: 'feed_comments',
+        root_item_id: post.id,
+        include_tips: true,
         limit: 1,
         cursor: 'NextGroup',
         session_id: history.read_session.session_id,

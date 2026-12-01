@@ -63,7 +63,7 @@ void describe(
 
     void test('preserves optional capability and totals on live Friends Feed items', async (testContext) => {
       const page = await capturePublicQuery(mobile, () =>
-        mobile.getFriendsFeed({ viewAs, includeTips: true, limit: 10 }),
+        mobile.getFriendsFeed({ viewAs, limit: 10 }),
       );
       const wireItems = page.wire.items;
       assertArray(wireItems, 'wire Friends Feed items');
@@ -131,7 +131,6 @@ async function getLiveContentDetail(
 ) {
   const page = await mobile.getForYouFeed({
     viewAs,
-    includeTips: true,
     limit: 10,
   });
   const item = page.items.find(
@@ -147,7 +146,6 @@ async function getLiveContentDetail(
     const detail = await capturePublicQuery(mobile, () =>
       mobile.getFeedItem({
         itemId: item.id,
-        includeTips: true,
         viewAs,
         commentPreviewLimit: 0,
         sessionId: page.readSession.sessionId,

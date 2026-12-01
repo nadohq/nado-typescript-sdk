@@ -45,7 +45,6 @@ import {
   MobileSocialFeedRoiBasisQuality,
   MobileSocialFeedRoiBasisType,
   MobileSocialFeedSourceCategory,
-  MobileSocialFeedTipEnabledType,
   MobileSocialFeedTradeCardAction,
   MobileSocialFeedTradeSizeChangeAction,
   MobileSocialFeedTraderBadgeCode,
@@ -1416,11 +1415,9 @@ export interface MobileSocialFeedReadParams {
 }
 
 /** Filters and fixed-session pagination common to all six social feed lists. */
-export interface MobileSocialFeedListParams<
-  FeedType extends MobileSocialFeedTipEnabledType = MobileSocialFeedType,
-> {
+export interface MobileSocialFeedListParams {
   /** OR-ed content filters; empty or omitted means all. */
-  feedTypes?: FeedType[];
+  feedTypes?: MobileSocialFeedType[];
   /** Strict minimum in whole dollars, including 500; omit for all sizes. */
   minimumNotional?: number;
   /** Page size, 1–50; server default is 20. */
@@ -1432,32 +1429,20 @@ export interface MobileSocialFeedListParams<
 }
 
 /** Common filters and viewing context for main feeds and author feeds. */
-export interface MobileSocialFeedCategorizedParams<
-  FeedType extends MobileSocialFeedTipEnabledType = MobileSocialFeedType,
->
-  extends MobileSocialFeedListParams<FeedType>, MobileSocialFeedReadParams {
+export interface MobileSocialFeedCategorizedParams
+  extends MobileSocialFeedListParams, MobileSocialFeedReadParams {
   /** Omit to include all market categories. */
   marketCategory?: MobileSocialFeedMarketCategory;
 }
 
-/** For You and Friends filters with an explicit public-Tip session capability. */
-export interface MobileSocialFeedTipEnabledParams extends MobileSocialFeedCategorizedParams<MobileSocialFeedTipEnabledType> {
-  /**
-   * Enable public Tips in a new session. Omit on pagination to inherit the session's capability;
-   * changing it requires a new session and cursor. Explicit old-only feedTypes, marketCategory,
-   * or minimumNotional exclude Tips. The tips filter requires an enabled session.
-   */
-  includeTips?: boolean;
-}
-
 /** For You request with optional market category, viewing account, and public Tips. */
-export type GetMobileForYouFeedParams = MobileSocialFeedTipEnabledParams;
+export type GetMobileForYouFeedParams = MobileSocialFeedCategorizedParams;
 
 /** Top Traders request; eligibility uses account PnL and results remain chronological. */
 export type GetMobileTopTradersFeedParams = MobileSocialFeedCategorizedParams;
 
 /** Public content from the selected account's follow graph; no signature is required. */
-export type GetMobileFriendsFeedParams = MobileSocialFeedTipEnabledParams & {
+export type GetMobileFriendsFeedParams = MobileSocialFeedCategorizedParams & {
   /** Required on every request, including pagination; no existing identity row is needed. */
   viewAs: Subaccount;
 };
@@ -1492,14 +1477,12 @@ export type GetMobileFeedItemParams = MobileSocialFeedReadParams &
         tipId?: never;
       }
     | {
-        /** Payment UUID resolving a readable public Tip; requires a Tip-enabled session. */
+        /** Payment UUID resolving a readable public Tip. */
         tipId: string;
         /** Public item selector is not used with tipId. */
         itemId?: never;
       }
   ) & {
-    /** Enable public Tips in a new session; omission on reuse inherits the original capability. */
-    includeTips?: boolean;
     /** Preview size, 0–3. */
     commentPreviewLimit?: number;
     /** Existing session authorized for the item. */
@@ -1914,8 +1897,6 @@ export interface GetMobileFeedChartDrawingParams extends MobileSocialFeedReadPar
 export type GetMobileFeedCommentsParams = MobileSocialFeedReadParams & {
   /** Root post or standalone Tip's public Feed UUID. */
   rootItemId: string;
-  /** Enable public Tips in a new session; omission on reuse inherits the original capability. */
-  includeTips?: boolean;
   /** Top-level group count, 1-50; defaults to 20. Descendants do not consume the limit. */
   limit?: number;
   /** Reuse the original session and viewerToken when navigating or paging. */
@@ -1942,7 +1923,7 @@ export type GetMobileFeedCommentsParams = MobileSocialFeedReadParams & {
         cursor?: never;
         /** A Tip anchor cannot accompany a reply anchor. */
         anchorReplyId?: never;
-        /** Tip's public Feed UUID in an original-post thread; requires a Tip-enabled session. */
+        /** Tip's public Feed UUID in an original-post thread. */
         anchorTipItemId: string;
       }
   );
@@ -2180,7 +2161,7 @@ export type MobileSocialFeedThreadGroup =
 export interface MobileSocialFeedCommentsPage {
   /** Requested anchor, or null when reading without one. */
   anchorReplyId: string | null;
-  /** Requested public Tip anchor, or null. Omitted by legacy sessions without the Tip capability. */
+  /** Requested public Tip anchor, or null. */
   anchorTipItemId?: string | null;
   /** Complete groups in server rank/mixed order; never locally sort them or split a group. */
   comments: MobileSocialFeedThreadGroup[];

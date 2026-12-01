@@ -182,16 +182,16 @@ For a post or trade-card Tip, pass the item's `id` as `originPostId` and
 
 Original posts and trade cards can include `publicTipTotal`, a `BigNumber` in USDT0 x18 units.
 Omission hides the amount; an explicit zero means there are no qualifying Tips. Display the aggregate
-returned by the server. Tips must be enabled for eligible public published originals to expose this
-total. On a reset response, an omitted total clears the previously displayed amount. Ordinary deltas
-leave an omitted field unchanged; do not apply the reset rule to every optional patch field.
+returned by the server for eligible public published originals. On a reset response, an omitted total
+clears the previously displayed amount. Ordinary deltas leave an omitted field unchanged; do not apply
+the reset rule to every optional patch field.
 An omitted or false `canTip` disables tipping. For example, with an optional connected
 `currentWalletAddress`:
 
 ```ts
 import { removeDecimals, subaccountFromHex } from '@nadohq/shared';
 
-const { item } = await mobile.getFeedItem({ itemId, includeTips: true });
+const { item } = await mobile.getFeedItem({ itemId });
 const authorWallet = subaccountFromHex(item.author.subaccount).subaccountOwner;
 const showTipButton =
   item.capabilities.canTip === true &&
@@ -231,24 +231,38 @@ registering presence. Watching account previews are self-reported, not proof of 
 
 ### Public Tips
 
-Enable public Tips with `includeTips: true` on a new `getForYouFeed`, `getFriendsFeed`, `getFeedItem`,
-or `getFeedComments` session. The option is omitted by default. Later pages may omit it to inherit the
-session capability; changing it requires a new session and cursors. `getFeedUpdates` inherits the
-capability from its session. Friends requires the full `viewAs` subaccount and includes a public Tip
-when either its sender or recipient is followed, without duplicating Tips that qualify through both.
+`getForYouFeed`, `getFriendsFeed`, `getFeedItem`, and `getFeedComments` always send `include_tips: true`.
+Public Tips and mixed threads are available without a request option. Friends requires the full
+`viewAs` subaccount and includes a public Tip when either its sender or recipient is followed, without
+duplicating Tips that qualify through both.
 
 ```ts
-const feed = await mobile.getForYouFeed({ includeTips: true, feedTypes: ['tips'], limit: 20 });
-const detail = await mobile.getFeedItem({ includeTips: true, tipId });
+const feed = await mobile.getForYouFeed({ feedTypes: ['tips'], limit: 20 });
+const detail = await mobile.getFeedItem({ tipId });
 ```
 
 `getFeedItem` accepts exactly one of `itemId` (public Feed UUID) and `tipId` (payment UUID). A public
 Tip has `kind: 'tip'`, sender/recipient profiles, `netAmount` in x18 units, background metadata, and a
 nullable `original` preview. Its author is the sender; `market` and `drawing` are null and it has no
-position. Replies beneath a Tip may also have `market: null`. Explicit old-only feed filters,
-`marketCategory`, or `minimumNotional` exclude Tips.
+position. Replies beneath a Tip may also have `market: null`. A nonempty `feedTypes` filter that omits
+`tips` excludes Tips, as do `marketCategory` and `minimumNotional`.
 Tip patches refresh participants, interactions, original previews, and availability while preserving
 the complete item's existing amount and payment identifiers.
+
+#### Breaking change and migration
+
+Upgrading consumers receive `kind: 'tip'` items and mixed Reply/Tip comment groups by default.
+`MobileSocialFeedReply.market` is nullable for marketless replies. Update item and comment renderers
+to handle these variants and guard nullable markets before reading their fields.
+
+Remove `includeTips` from calls. Use `MOBILE_SOCIAL_FEED_TYPES` and `MobileSocialFeedType` for every
+feed, with the shared non-generic list parameters. The shared filter set includes `tips`; every feed
+list accepts it and returns matching items or an empty page.
+
+A session opened by an older build with `include_tips` omitted or false may return
+`SOCIAL_FEED_SESSION_MISMATCH` (400/6311) when continued by this SDK. The app must discard that session,
+its page cursors, and its update cursor, then issue a fresh first read. A valid viewer token may be
+reused. The SDK does not automatically reopen the session or retry the old page.
 
 ### Social feed values
 
@@ -269,16 +283,11 @@ import {
 The same pattern covers cohort and trader data statuses, PnL and funding bases and qualities,
 position and history states, actions, resolutions, reading sessions, attachments, and presence.
 
-`MOBILE_SOCIAL_FEED_TYPES` and `MobileSocialFeedType` contain the six filters shared by all feed lists.
-For For You or Friends sessions with `includeTips: true`, use `MOBILE_SOCIAL_FEED_TIP_ENABLED_TYPES`
-and `MobileSocialFeedTipEnabledType`, which also include `tips`. Keep the common list for filter UIs
-that serve other feeds or sessions without public Tips enabled.
-
-These sets describe endpoint and session capabilities. `MobileSocialFeedItem` separately models returned
-item variants; the filter sets do not represent old and new API versions. Add a filter shared by all feeds
-once to `MOBILE_SOCIAL_FEED_TYPES`; the spread tuple automatically includes it in the Tip-enabled set,
-and both unions are derived from their tuples. Filters with the same Tip-enabled capability belong in the
-existing Tip-enabled tuple. Adding an item variant alone does not require another filter type.
+`MOBILE_SOCIAL_FEED_TYPES` and `MobileSocialFeedType` provide one shared filter set for all six feed
+lists, including `tips`. Top Traders, profile, market, and position feeds also accept `tips` and return
+matching items within their scope or an empty page. Add shared filters once to the tuple; the union is
+derived from it. `MobileSocialFeedItem` separately models returned item variants, so adding an item
+variant alone does not require another filter type.
 
 ### Position history and thoughts
 
@@ -367,7 +376,7 @@ require nor renew a reading session.
 `getFeedComments` returns top-level `comments`, each with a complete flat `replies` array containing all
 readable descendants in the thread snapshot. The `limit` (default 20, range 1–50) counts top-level groups;
 descendants do not consume the limit and do not have separate cursors or nested `replies` arrays.
-With `includeTips: true`, each top-level group is a Reply or public Tip directly extended with `replies`.
+Each top-level group is a Reply or public Tip directly extended with `replies`.
 Preserve server order: eligible hot ordinary replies lead, while Tips are ranked by net amount and
 inserted at positions 2, 5, 8, 11, and so on. Children are oldest first. Ordinary replies retain their
 parent relationships in `replyToItemId` and `replyToAuthor`.
@@ -375,10 +384,9 @@ parent relationships in `replyToItemId` and `replyToAuthor`.
 `totalCount` counts all readable Tips and ordinary replies in the thread snapshot; `topLevelCount`
 counts top-level groups. Neither is limited to the returned page. `anchorTipItemId`, `anchorReplyId`,
 and `cursor` are mutually exclusive. The Tip anchor uses its public Feed UUID; the reply anchor returns
-the reply's top-level group. Legacy sessions omit `anchorTipItemId` in the response. Forward/backward
-cursors never split a group. An unreadable ancestor also makes its descendants unreadable. New group
-membership can invalidate the session; on 6312, discard the session and cursors and reopen. Like/view
-changes preserve session order.
+the reply's top-level group. Forward/backward cursors never split a group. An unreadable ancestor also
+makes its descendants unreadable. New group membership can invalidate the session; on 6312, discard
+the session and cursors and reopen. Like/view changes preserve session order.
 
 ```ts
 const page = await mobile.getFeedComments({ rootItemId, limit: 20 });
@@ -562,7 +570,7 @@ await mobile.markNotificationsSeen({ ...auth, notificationIds: displayedNotifica
 and `feed_replied` routes to `feed_thread`. New notification data uses payload version 2 and template
 version 1. Push eligibility requires both a declared type and route; Inbox filters only by type.
 
-For a `tip_thread` route with an `originPostId`, open that root with `includeTips: true` and
+For a `tip_thread` route with an `originPostId`, open that root with
 `anchorTipItemId: route.feedItemId`, then find any `replyItemId` inside the group. On original 6313 or
 Tip anchor 6318, try an independent thread rooted at `feedItemId`, optionally with `anchorReplyId`.
 On 6312, first reopen the session and retry the original target. `feed_thread` uses `rootItemId` and

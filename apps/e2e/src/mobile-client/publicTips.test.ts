@@ -2,13 +2,12 @@ import {
   GetMobileFeedCommentsParams,
   GetMobileFeedItemParams,
   MOBILE_ERROR_CODES,
-  MOBILE_SOCIAL_FEED_TIP_ENABLED_TYPES,
   MobileClient,
   MobileServerFailureError,
   MobileSocialFeedCommentsPage,
   MobileSocialFeedReply,
   MobileSocialFeedTip,
-  MobileSocialFeedTipEnabledType,
+  MobileSocialFeedType,
 } from '@nadohq/mobile-client';
 import { Subaccount, subaccountToHex } from '@nadohq/shared';
 import BigNumber from 'bignumber.js';
@@ -30,10 +29,7 @@ import { getMobileSignedParams } from '../utils/getMobileSignedParams';
 import { createTestContext } from '../utils/runWithContext';
 import { TEST_DELAYS, TEST_TIMEOUTS } from '../utils/testConstants';
 
-const tipEnabledFeedTypes: MobileSocialFeedTipEnabledType[] = [
-  ...MOBILE_SOCIAL_FEED_TIP_ENABLED_TYPES,
-];
-const tipOnlyFeedTypes: MobileSocialFeedTipEnabledType[] = ['tips'];
+const tipOnlyFeedTypes: MobileSocialFeedType[] = ['tips'];
 
 void describe(
   '[mobile-client]: public Tips and mixed threads',
@@ -52,20 +48,16 @@ void describe(
       await delay(TEST_DELAYS.STANDARD);
     });
 
-    void test('reads mixed For You and Friends feeds with the public Tip capability', async () => {
+    void test('reads mixed For You and Friends feeds with public Tips supported by default', async () => {
       for (const request of [
         () =>
           mobile.getForYouFeed({
             viewAs,
-            includeTips: true,
-            feedTypes: tipEnabledFeedTypes,
             limit: 20,
           }),
         () =>
           mobile.getFriendsFeed({
             viewAs,
-            includeTips: true,
-            feedTypes: tipEnabledFeedTypes,
             limit: 20,
           }),
       ]) {
@@ -83,11 +75,10 @@ void describe(
       }
     });
 
-    void test('filters public Tips and rejects the filter without its capability', async () => {
+    void test('filters public Tips and preserves the filter while paging', async () => {
       const page = await capturePublicQuery(mobile, () =>
         mobile.getForYouFeed({
           viewAs,
-          includeTips: true,
           feedTypes: tipOnlyFeedTypes,
           limit: 20,
         }),
@@ -117,16 +108,87 @@ void describe(
         );
         for (const item of next.items) assert.equal(item.kind, 'tip');
       }
-      await assertRejectsWithMobileErrorCode(
-        () => mobile.getForYouFeed({ feedTypes: tipOnlyFeedTypes, limit: 1 }),
-        MOBILE_ERROR_CODES.INVALID_FEED_FILTER,
+    });
+
+    void test('accepts the Tips-only filter on the Top Traders feed', async () => {
+      const page = await capturePublicQuery(mobile, () =>
+        mobile.getTopTradersFeed({
+          viewAs,
+          feedTypes: tipOnlyFeedTypes,
+          limit: 20,
+        }),
       );
+      const wireItems = page.wire.items;
+      assertArray(wireItems, 'wire Top Traders Tip items');
+      assert.deepEqual(
+        page.result.items.map((item) => item.id),
+        wireItems.map((item) => asRecord(item).id),
+      );
+      for (const [index, item] of page.result.items.entries()) {
+        assert.ok(item.kind === 'tip');
+        assertPublicTip(item, asRecord(wireItems[index]));
+      }
+    });
+
+    void test('requires a fresh session when continuing a legacy feed without Tips', async (testContext) => {
+      const legacyResponse = await mobile.axiosInstance.post<unknown>(
+        `${mobile.opts.url}/public_query`,
+        {
+          type: 'for_you_feed',
+          include_tips: false,
+          view_as: subaccountToHex(viewAs),
+          limit: 1,
+        },
+      );
+      assert.equal(legacyResponse.status, 200);
+      const legacyPage = asRecord(legacyResponse.data, 'legacy Feed response');
+      assert.equal(legacyPage.status, 'success');
+      assertArray(legacyPage.items, 'legacy Feed items');
+      const legacySession = asRecord(legacyPage.read_session, 'legacy session');
+      const sessionId = legacySession.session_id;
+      const viewerToken = legacySession.viewer_token;
+      assert.ok(typeof sessionId === 'string' && sessionId.length > 0);
+      assert.ok(typeof viewerToken === 'string' && viewerToken.length > 0);
+      const cursor = legacyPage.next_cursor;
+      if (cursor === null) {
+        testContext.skip(
+          'The released legacy Feed has no next page to verify session migration.',
+        );
+        return;
+      }
+      assert.ok(typeof cursor === 'string' && cursor.length > 0);
+      await assert.rejects(
+        () =>
+          mobile.getForYouFeed({
+            viewAs,
+            sessionId,
+            viewerToken,
+            cursor,
+            limit: 1,
+          }),
+        (error: unknown) => {
+          assert.ok(error instanceof MobileServerFailureError);
+          assert.equal(
+            error.errorCode,
+            MOBILE_ERROR_CODES.SOCIAL_FEED_SESSION_MISMATCH,
+          );
+          assert.equal(error.httpStatus, 400);
+          return true;
+        },
+      );
+      const freshPage = await mobile.getForYouFeed({
+        viewAs,
+        viewerToken,
+        limit: 1,
+      });
+      assert.notEqual(freshPage.readSession.sessionId, sessionId);
+      assert.ok(Array.isArray(freshPage.items));
     });
 
     void test('returns typed service validation errors for missing or conflicting item selectors', async () => {
       for (const params of [
-        { includeTips: true },
-        { includeTips: true, itemId: randomUUID(), tipId: randomUUID() },
+        {},
+        { itemId: randomUUID(), tipId: randomUUID() },
       ]) {
         await assertRejectsWithMobileErrorCode(
           // Simulate JavaScript callers that cannot rely on the client selector union.
@@ -150,7 +212,6 @@ void describe(
           () =>
             mobile.getFeedComments({
               rootItemId,
-              includeTips: true,
               ...selectors,
             } as unknown as GetMobileFeedCommentsParams),
           MOBILE_ERROR_CODES.INVALID_SOCIAL_FEED_PARAMS,
@@ -158,7 +219,7 @@ void describe(
       }
     });
 
-    void test('resolves a live Tip by payment ID and public Feed ID with inherited capability', async (testContext) => {
+    void test('resolves a live Tip by payment ID and public Feed ID in the same session', async (testContext) => {
       const detail = await getLiveTipDetail(mobile, viewAs, testContext);
       if (!detail) return;
       const byItemId = await capturePublicQuery(mobile, () =>
@@ -178,13 +239,12 @@ void describe(
       );
     });
 
-    void test('reads standalone Tip comments and inherits the capability while paging', async (testContext) => {
+    void test('reads standalone Tip comments and retains its session while paging', async (testContext) => {
       const detail = await getLiveTipDetail(mobile, viewAs, testContext);
       if (!detail) return;
       const page = await mobile.getFeedComments({
         rootItemId: detail.item.id,
         viewAs,
-        includeTips: true,
         limit: 2,
       });
       assertCommentPage(page, detail.item.id);
@@ -238,7 +298,6 @@ void describe(
           mobile.getFeedComments({
             rootItemId,
             viewAs,
-            includeTips: true,
             anchorTipItemId: detail.item.id,
             limit: 2,
           }),
@@ -282,7 +341,7 @@ void describe(
       assertPublicTip(tipGroup);
     });
 
-    void test('reads Tip update patches using its Tip-enabled detail session', async (testContext) => {
+    void test('reads Tip update patches using its detail session', async (testContext) => {
       const detail = await getLiveTipDetail(mobile, viewAs, testContext);
       if (!detail) return;
       const updates = await capturePublicQuery(mobile, () =>
@@ -355,7 +414,6 @@ async function getLiveTipDetail(
 ) {
   const page = await mobile.getForYouFeed({
     viewAs,
-    includeTips: true,
     feedTypes: tipOnlyFeedTypes,
     limit: 50,
   });
@@ -376,7 +434,7 @@ async function getLiveTipDetail(
   }
   try {
     const detail = await capturePublicQuery(mobile, () =>
-      mobile.getFeedItem({ tipId: tip.tipId, includeTips: true, viewAs }),
+      mobile.getFeedItem({ tipId: tip.tipId, viewAs }),
     );
     assert.ok(detail.result.item.kind === 'tip');
     assertPublicTip(detail.result.item, asRecord(detail.wire.item));

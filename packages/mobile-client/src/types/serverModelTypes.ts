@@ -448,23 +448,11 @@ export const MOBILE_SOCIAL_FEED_TYPES = [
   'thoughts',
   'analysis',
   'comments',
+  'tips',
 ] as const;
 
 /** Common content filters accepted by every social feed list. */
 export type MobileSocialFeedType = (typeof MOBILE_SOCIAL_FEED_TYPES)[number];
-
-/**
- * Extends the common filters for For You and Friends sessions with includeTips enabled.
- * New common filters automatically propagate from {@link MOBILE_SOCIAL_FEED_TYPES}.
- */
-export const MOBILE_SOCIAL_FEED_TIP_ENABLED_TYPES = [
-  ...MOBILE_SOCIAL_FEED_TYPES,
-  'tips',
-] as const;
-
-/** Content filters for the Tip-enabled session capability, including all common filters. */
-export type MobileSocialFeedTipEnabledType =
-  (typeof MOBILE_SOCIAL_FEED_TIP_ENABLED_TYPES)[number];
 
 /** Every {@link MobileSocialFeedMarketCategory} for feed filters and runtime validation. */
 export const MOBILE_SOCIAL_FEED_MARKET_CATEGORIES = [

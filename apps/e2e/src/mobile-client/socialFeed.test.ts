@@ -53,7 +53,7 @@ void describe(
       mobile = new MobileClient({ url: tc.endpoints.mobile });
     });
 
-    void test('accepts each common feed filter without enabling public Tips', async () => {
+    void test('accepts every exported feed filter with public Tips supported by default', async () => {
       for (const feedType of MOBILE_SOCIAL_FEED_TYPES) {
         const page = await mobile.getForYouFeed({
           feedTypes: [feedType],
@@ -212,8 +212,20 @@ void describe(
       assert.equal(friends.rankingVersion, 'chronological-v1');
       const { viewerToken, sessionId } = friends.readSession;
       assert.ok(viewerToken);
-      for (const item of friends.items)
-        assert.equal(item.author.isFollowing, true);
+      for (const item of friends.items) {
+        if (item.kind === 'tip') {
+          const profiles = await mobile.getProfiles({
+            subaccounts: [item.sender.subaccount, item.recipient.subaccount],
+            include: { followSummary: { viewAs } },
+          });
+          assert.ok(
+            profiles.some((profile) => profile.followSummary?.isFollowing),
+            'A Friends Tip must have a followed sender or recipient.',
+          );
+        } else {
+          assert.equal(item.author.isFollowing, true);
+        }
+      }
       if (friends.nextCursor !== null) {
         const next = await mobile.getFriendsFeed({
           viewAs,
@@ -355,16 +367,12 @@ function assertPage(page: MobileSocialFeedPage) {
     assert.ok(item, 'Feed pages must not contain undefined items');
     assertEnumMember(
       item.kind,
-      ['trade_card', 'trade_row', 'post', 'reply'],
+      ['trade_card', 'trade_row', 'post', 'reply', 'tip'],
       'item.kind',
-    );
-    assert.ok(
-      item.kind !== 'tip',
-      'Feed sessions without Tips enabled must omit Tip items.',
     );
     assertFeedAuthor(item.author);
     if (item.market === null) {
-      assert.equal(item.kind, 'reply');
+      assert.ok(item.kind === 'reply' || item.kind === 'tip');
     } else {
       if (item.market.category !== null) {
         assertEnumMember(
@@ -391,8 +399,16 @@ function assertPage(page: MobileSocialFeedPage) {
       item.capabilities.canRecordView,
       'item.capabilities.canRecordView',
     );
+    if (item.kind === 'tip') {
+      assertNonEmptyString(item.tipId, 'item.tipId');
+      assertBigNumberFinite(item.netAmount, 'item.netAmount');
+      assert.ok(item.netAmount.isInteger() && item.netAmount.gt(0));
+      assert.equal(item.market, null);
+      assert.equal(item.productId, 0);
+      assert.equal(item.visibility, 'public');
+    }
     const position = (() => {
-      if (item.kind === 'trade_row') return null;
+      if (item.kind === 'trade_row' || item.kind === 'tip') return null;
       if (item.kind === 'reply') return item.attachedPosition;
       return item.position;
     })();

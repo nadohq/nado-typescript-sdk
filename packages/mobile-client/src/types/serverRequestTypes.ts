@@ -12,7 +12,6 @@ import {
   MobileSocialFeedChartInterval,
   MobileSocialFeedMarketCategory,
   MobileSocialFeedPresenceState,
-  MobileSocialFeedTipEnabledType,
   MobileSocialFeedType,
 } from './serverModelTypes';
 import type { MobileServerSignedQueryResponseByType } from './serverQueryTypes';
@@ -124,11 +123,9 @@ export interface MobileServerSearchProfilesRequest {
 }
 
 /** Common filters and pagination for social feed lists. */
-export interface MobileServerSocialFeedListParams<
-  FeedType extends MobileSocialFeedTipEnabledType = MobileSocialFeedType,
-> {
+export interface MobileServerSocialFeedListParams {
   /** OR-ed content filters; combined with other filters using AND. */
-  feed_types?: FeedType[];
+  feed_types?: MobileSocialFeedType[];
   /** Strict lower bound in whole dollars, 1 through Number.MAX_SAFE_INTEGER. */
   minimum_notional?: number;
   /** Page size, 1–50; defaults to 20. */
@@ -140,17 +137,9 @@ export interface MobileServerSocialFeedListParams<
 }
 
 /** List fields for main feeds and author feeds. */
-export interface MobileServerSocialFeedCategorizedParams<
-  FeedType extends MobileSocialFeedTipEnabledType = MobileSocialFeedType,
-> extends MobileServerSocialFeedListParams<FeedType> {
+export interface MobileServerSocialFeedCategorizedParams extends MobileServerSocialFeedListParams {
   /** Omit to read all market categories. */
   market_category?: MobileSocialFeedMarketCategory;
-}
-
-/** For You and Friends filters with an explicit public-Tip session capability. */
-export interface MobileServerSocialFeedTipEnabledParams extends MobileServerSocialFeedCategorizedParams<MobileSocialFeedTipEnabledType> {
-  /** Enable public Tips for a new session; omission on reuse inherits the capability. */
-  include_tips?: boolean;
 }
 
 /** Unsigned browsing context; the viewing account is not proof of wallet ownership. */
@@ -219,7 +208,7 @@ export interface MobileServerPublicQueryRequestByType {
   feed_comments: MobileServerSocialFeedReadParams & {
     /** Root post or standalone Tip's public Feed UUID. */
     root_item_id: string;
-    /** Enable public Tips; omission on reuse inherits the session's capability. */
+    /** Declare public Tip support; the SDK always sends true. */
     include_tips?: boolean;
     /** Thread cursor; mutually exclusive with both anchors. */
     cursor?: string;
@@ -227,7 +216,7 @@ export interface MobileServerPublicQueryRequestByType {
     limit?: number;
     /** Reply anchor selecting its top-level group; mutually exclusive with cursor and the Tip anchor. */
     anchor_reply_id?: string;
-    /** Public Tip Feed UUID; requires Tips enabled and is mutually exclusive with cursor and the reply anchor. */
+    /** Public Tip Feed UUID; mutually exclusive with cursor and the reply anchor. */
     anchor_tip_item_id?: string;
     /** Original reading session. */
     session_id?: string;
@@ -286,14 +275,19 @@ export interface MobileServerPublicQueryRequestByType {
   /** Ordered server-owned avatar catalogue. */
   avatar_presets: Record<never, never>;
   /** Public recommendations with optional relationship perspective. */
-  for_you_feed: MobileServerSocialFeedTipEnabledParams &
-    MobileServerSocialFeedReadParams;
+  for_you_feed: MobileServerSocialFeedCategorizedParams &
+    MobileServerSocialFeedReadParams & {
+      /** Declare public Tip support; the SDK always sends true. */
+      include_tips?: boolean;
+    };
   /** Public content from qualified authors. */
   top_traders_feed: MobileServerSocialFeedCategorizedParams &
     MobileServerSocialFeedReadParams;
   /** Content from followed authors; public Tips also qualify when their recipient is followed. */
-  friends_feed: MobileServerSocialFeedTipEnabledParams &
+  friends_feed: MobileServerSocialFeedCategorizedParams &
     MobileServerSocialFeedReadParams & {
+      /** Declare public Tip support; the SDK always sends true. */
+      include_tips?: boolean;
       /** Complete non-isolated identity subaccount; required on every request. */
       view_as: Hex;
     };
@@ -319,9 +313,9 @@ export interface MobileServerPublicQueryRequestByType {
   feed_item: MobileServerSocialFeedReadParams & {
     /** Public Feed UUID; exactly one of item_id or tip_id must be supplied. */
     item_id?: string;
-    /** Payment UUID resolving a public Tip; requires Tips enabled and excludes item_id. */
+    /** Payment UUID resolving a public Tip; excludes item_id. */
     tip_id?: string;
-    /** Enable public Tips; omission on reuse inherits the session's capability. */
+    /** Declare public Tip support; the SDK always sends true. */
     include_tips?: boolean;
     /** Preview size, 0-3. */
     comment_preview_limit?: number;

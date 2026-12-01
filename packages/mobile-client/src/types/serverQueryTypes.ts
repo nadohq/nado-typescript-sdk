@@ -437,7 +437,7 @@ export interface MobileServerSocialFeedCommentsResponse {
   previous_cursor: string | null;
   /** Requested anchor, or null. */
   anchor_reply_id: string | null;
-  /** Requested public Tip anchor, or null. Omitted by legacy sessions without the Tip capability. */
+  /** Requested public Tip anchor, or null. */
   anchor_tip_item_id?: string | null;
   /** Original or new session. */
   read_session: MobileServerSocialFeedReadSession;
