@@ -249,16 +249,6 @@ position. Replies beneath a Tip may also have `market: null`. A nonempty `feedTy
 Tip patches refresh participants, interactions, original previews, and availability while preserving
 the complete item's existing amount and payment identifiers.
 
-#### Breaking change and migration
-
-Upgrading consumers receive `kind: 'tip'` items and mixed Reply/Tip comment groups by default.
-`MobileSocialFeedReply.market` is nullable for marketless replies. Update item and comment renderers
-to handle these variants and guard nullable markets before reading their fields.
-
-Remove `includeTips` from calls. Use `MOBILE_SOCIAL_FEED_TYPES` and `MobileSocialFeedType` for every
-feed, with the shared non-generic list parameters. The shared filter set includes `tips`; every feed
-list accepts it and returns matching items or an empty page.
-
 A session opened by an older build with `include_tips` omitted or false may return
 `SOCIAL_FEED_SESSION_MISMATCH` (400/6311) when continued by this SDK. The app must discard that session,
 its page cursors, and its update cursor, then issue a fresh first read. A valid viewer token may be
