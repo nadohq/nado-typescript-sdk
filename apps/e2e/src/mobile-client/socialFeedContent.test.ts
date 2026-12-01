@@ -1002,12 +1002,16 @@ void describe(
         text: 'SDK grandchild reply',
         mentions: [],
       });
+      // The item preview predates these replies; open a new thread snapshot.
       const grouped = await mobile.getFeedComments({
         rootItemId: post.id,
-        ...session,
+        viewAs,
+        viewerToken: session.viewerToken,
         limit: 1,
         anchorReplyId: grandchild.comment.id,
       });
+      const threadSession = getSessionParams(grouped.readSession);
+      assert.notEqual(threadSession.sessionId, session.sessionId);
       assert.equal(grouped.anchorReplyId, grandchild.comment.id);
       assert.equal(grouped.comments.length, 1);
       assert.ok(grouped.comments[0].kind === 'reply');
@@ -1056,7 +1060,8 @@ void describe(
         );
         const refreshedGroup = await mobile.getFeedComments({
           rootItemId: post.id,
-          ...session,
+          ...threadSession,
+          viewAs,
           limit: 1,
           anchorReplyId: grandchild.comment.id,
         });
