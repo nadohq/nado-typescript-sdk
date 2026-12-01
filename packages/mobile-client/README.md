@@ -46,8 +46,10 @@ await mobile.setUsername({
 
 ### Send Money
 
-- `submitTip` submits an owner-signed `WithdrawCollateralV2` through Mobile. The outer Mobile
-  authorization supports linked signers; the inner withdrawal still requires the owner signature.
+- `sendTip` resolves the recipient DDA, builds an owner-signed `WithdrawCollateralV2`, and submits
+  it once through Mobile using the configured Engine and Indexer clients.
+- `submitTip` accepts an already owner-signed withdrawal. The outer Mobile authorization supports
+  linked signers; the inner withdrawal still requires the owner signature.
 - `getTipDetail` reads participant-visible detail, including sender fees and Gateway state or recipient
   read state.
 - `getTipsHistory` reads paginated incoming and outgoing Tip activity in server order.
@@ -57,19 +59,60 @@ await mobile.setUsername({
 - `getTipCollateralMappings` reads optional attribution for exact Indexer submission indices. Existing
   Indexer deposit and withdrawal amounts remain unchanged.
 
-Build the inner withdrawal with `engine.payloadBuilder.buildWithdrawCollateralV2Payload(...)`, using
-product 0, the recipient DDA as `sendTo`, and appendix zero. Its amount uses native asset units
-(USDT0 has six decimals). Pass the resulting transaction and owner signature to Mobile:
+Configure `sendTip` with the Engine and Indexer clients for the same deployment. The Engine client must
+have the sending subaccount owner's wallet; Mobile uses its default or linked signer for outer
+authorization. `createNadoClient(...)` shares its Engine and Indexer instances with
+`client.context.mobileClient` automatically. `amount` is the net recipient amount in native USDT0 units
+(six decimals), while the separately confirmed `maxFeeX18` uses x18 units.
 
 ```ts
-const result = await mobile.submitTip({
+import { MobileClient, MOBILE_CLIENT_ENDPOINTS } from '@nadohq/mobile-client';
+import { addDecimals } from '@nadohq/shared';
+
+const mobileClient = new MobileClient({
+  url: MOBILE_CLIENT_ENDPOINTS.inkMainnet,
+  walletClient,
+  engineClient,
+  indexerClient,
+});
+const auth = {
   subaccountOwner: walletClient.account.address,
   subaccountName: 'default',
   chainId,
   verifyingAddr,
+};
+const receipt = await mobileClient.sendTip({
+  ...auth,
   recipientSubaccount,
+  amount: addDecimals('5', 6),
   originPostId: null,
   note: 'Nice call!',
+  backgroundId,
+  visibility: 'private',
+  maxFeeX18: confirmedFeeX18,
+});
+```
+
+`sendTip` rejects a zero recipient DDA, signs through the Engine payload builder without dispatching an
+Engine withdrawal, and returns the Mobile receipt directly. It does not retain signed requests, replay
+them, or automatically reconfirm fees. The optional `nonce` controls only outer Mobile authentication;
+the Engine builder obtains the withdrawal's transaction nonce independently.
+
+When the call resolves with a progressing or completed Tip, show the receipt and its current status.
+Show `tipStatus: 'failed'`, including `processingReason: 'FEE_TOO_LOW'`, as failed. To send again after a
+failed receipt, obtain a fresh fee quote and explicit user confirmation, then build a new owner-signed
+withdrawal and submit a new Tip. If any step throws, direct the user to Tip history and do not resend
+automatically. An absent history record does not prove that the original submission was not accepted;
+sending again while its outcome is unknown can create a second Tip.
+
+For an already-signed withdrawal, use the low-level `submitTip` directly. Build the payload with
+`engineClient.payloadBuilder.buildWithdrawCollateralV2Payload`, using product 0, the recipient DDA as
+`sendTo`, and appendix zero. Do not call an Engine withdrawal execute method for this Tip:
+
+```ts
+const receipt = await mobileClient.submitTip({
+  ...auth,
+  recipientSubaccount,
   backgroundId,
   visibility: 'private',
   withdrawal: withdrawalPayload.tx,
@@ -78,11 +121,22 @@ const result = await mobile.submitTip({
 });
 ```
 
+The low-level protocol also supports explicitly implemented recovery: preserve the original
+withdrawal, owner signature, business fields, and confirmed fee cap when recovering a lost response.
+Only a `failed` result with `processingReason: 'FEE_TOO_LOW'` permits a newly confirmed fee cap, using
+that result's `version` as `expectedVersion` with the original withdrawal. This protocol capability is
+separate from `sendTip`, which always builds and submits a new owner-signed withdrawal once.
+
 The `maxFeeX18` input is the user-confirmed fee cap in x18 units. Response amounts such as `netAmount`,
 `senderCost.maxFee`, and collateral mapping totals are `BigNumber` values that also retain x18 units.
 Use `removeDecimals` for display. Unknown amounts remain `null`; an explicit zero is a known amount.
 Versions and submission indices remain exact strings. See method and parameter JSDoc for status,
 retry, authorization, and pagination details.
+
+Use the withdrawal `getDynamicFeeQuote().requiredFee` for the confirmation quote. `feeCap` is the
+Gateway ceiling. `maxWithdrawable` is in x18 units and already accounts for the dynamic fee; do not
+subtract the fee again. `getTipDetail().feedItemId` identifies the currently readable public Tip, or is
+null when it has no readable public item. It differs from the payment `tipId`.
 
 ### Public Queries
 
@@ -128,7 +182,9 @@ For a post or trade-card Tip, pass the item's `id` as `originPostId` and
 
 Original posts and trade cards can include `publicTipTotal`, a `BigNumber` in USDT0 x18 units.
 Omission hides the amount; an explicit zero means there are no qualifying Tips. Display the aggregate
-returned by the server. Updates can change the total; an omitted patch field leaves it unchanged.
+returned by the server for eligible public published originals. On a reset response, an omitted total
+clears the previously displayed amount. Ordinary deltas leave an omitted field unchanged; do not apply
+the reset rule to every optional patch field.
 An omitted or false `canTip` disables tipping. For example, with an optional connected
 `currentWalletAddress`:
 
@@ -173,6 +229,31 @@ and a position-mode session for navigation and updates. `getPositionChart` retur
 keeping execution and liquidation Oracle prices separate. `getPositionWatchers` reads visitor counts without
 registering presence. Watching account previews are self-reported, not proof of account ownership.
 
+### Public Tips
+
+`getForYouFeed`, `getFriendsFeed`, `getFeedItem`, and `getFeedComments` always send `include_tips: true`.
+Public Tips and mixed threads are available without a request option. Friends requires the full
+`viewAs` subaccount and includes a public Tip when either its sender or recipient is followed, without
+duplicating Tips that qualify through both.
+
+```ts
+const feed = await mobile.getForYouFeed({ feedTypes: ['tips'], limit: 20 });
+const detail = await mobile.getFeedItem({ tipId });
+```
+
+`getFeedItem` accepts exactly one of `itemId` (public Feed UUID) and `tipId` (payment UUID). A public
+Tip has `kind: 'tip'`, sender/recipient profiles, `netAmount` in x18 units, background metadata, and a
+nullable `original` preview. Its author is the sender; `market` and `drawing` are null and it has no
+position. Replies beneath a Tip may also have `market: null`. A nonempty `feedTypes` filter that omits
+`tips` excludes Tips, as do `marketCategory` and `minimumNotional`.
+Tip patches refresh participants, interactions, original previews, and availability while preserving
+the complete item's existing amount and payment identifiers.
+
+A session opened by an older build with `include_tips` omitted or false may return
+`SOCIAL_FEED_SESSION_MISMATCH` (400/6311) when continued by this SDK. The app must discard that session,
+its page cursors, and its update cursor, then issue a fresh first read. A valid viewer token may be
+reused. The SDK does not automatically reopen the session or retry the old page.
+
 ### Social feed values
 
 Each named social feed string union has a corresponding `MOBILE_SOCIAL_FEED_*` array for runtime
@@ -191,6 +272,12 @@ import {
 
 The same pattern covers cohort and trader data statuses, PnL and funding bases and qualities,
 position and history states, actions, resolutions, reading sessions, attachments, and presence.
+
+`MOBILE_SOCIAL_FEED_TYPES` and `MobileSocialFeedType` provide one shared filter set for all six feed
+lists, including `tips`. Top Traders, profile, market, and position feeds also accept `tips` and return
+matching items within their scope or an empty page. Add shared filters once to the tuple; the union is
+derived from it. `MobileSocialFeedItem` separately models returned item variants, so adding an item
+variant alone does not require another filter type.
 
 ### Position history and thoughts
 
@@ -254,7 +341,7 @@ price when the new value is unavailable or null.
 push token rather than a wallet signature, so they still work at logout when a signature may be unobtainable.
 
 `recordFeedViews` accepts `itemIds`, an array of 1–50 canonical lowercase UUIDs. Posts, trade cards,
-comments, and replies can be mixed; only the supplied IDs increment, without incrementing their parents.
+public Tips, comments, and replies can be mixed; only the supplied IDs increment, without incrementing their parents.
 It sends only `type` and `item_ids` to `/public_execute`, without a wallet signature or reading session,
 and returns `{ status: 'success' }`. Same-request duplicates count once, but another request increments
 again. Missing, deleted, unpublished, excluded, and unsupported targets are skipped; even an entirely
@@ -279,14 +366,17 @@ require nor renew a reading session.
 `getFeedComments` returns top-level `comments`, each with a complete flat `replies` array containing all
 readable descendants in the thread snapshot. The `limit` (default 20, range 1–50) counts top-level groups;
 descendants do not consume the limit and do not have separate cursors or nested `replies` arrays.
-Top-level comments are newest first; descendants are oldest first with depth then UUID breaking timestamp
-ties. Original parent relationships remain in `replyToItemId` and `replyToAuthor`.
+Each top-level group is a Reply or public Tip directly extended with `replies`.
+Preserve server order: eligible hot ordinary replies lead, while Tips are ranked by net amount and
+inserted at positions 2, 5, 8, 11, and so on. Children are oldest first. Ordinary replies retain their
+parent relationships in `replyToItemId` and `replyToAuthor`.
 
-`totalCount` counts all readable replies in the thread snapshot; `topLevelCount` counts only top-level
-comments. Neither is limited to the returned page. An `anchorReplyId` at any depth returns its top-level
-group and is echoed in the response. Forward/backward cursors never split a group. An unreadable ancestor
-also makes its descendants unreadable. New replies at any depth require refreshing; updates only modify
-already delivered content.
+`totalCount` counts all readable Tips and ordinary replies in the thread snapshot; `topLevelCount`
+counts top-level groups. Neither is limited to the returned page. `anchorTipItemId`, `anchorReplyId`,
+and `cursor` are mutually exclusive. The Tip anchor uses its public Feed UUID; the reply anchor returns
+the reply's top-level group. Forward/backward cursors never split a group. An unreadable ancestor also
+makes its descendants unreadable. New group membership can invalidate the session; on 6312, discard
+the session and cursors and reopen. Like/view changes preserve session order.
 
 ```ts
 const page = await mobile.getFeedComments({ rootItemId, limit: 20 });
@@ -297,6 +387,13 @@ for (const group of page.comments) {
 
 Comment previews remain individual replies. A preview's `nextCursor` opens the first complete group page
 in the same snapshot; replace the preview with that page instead of prepending preview items.
+
+To reply directly to a Tip, pass its public Feed UUID as `rootItemId` and omit `replyToItemId`.
+To reply to one of its comments, also pass the comment UUID as `replyToItemId`. Like and view operations
+also use public Feed UUIDs. The signed write's `rootCommentCount` counts that root's replies and does
+not replace the mixed thread's `totalCount`. An app may temporarily pin its newest ordinary top-level
+reply only at the actual top of the current visit, deduplicated by ID, without changing server counts
+or cursors.
 
 ### Feed image reads
 
@@ -395,8 +492,8 @@ await mobile.registerExpoTokenV2({
   platform: 'ios',
   capabilities: {
     payloadVersions: [2],
-    typeIds: ['order_fill', 'new_follower'],
-    routes: ['portfolio', 'profile'],
+    typeIds: ['order_fill', 'new_follower', 'tip_received', 'tip_liked', 'tip_replied', 'feed_liked', 'feed_replied'],
+    routes: ['portfolio', 'profile', 'tip', 'tip_thread', 'feed_thread'],
   },
 });
 const registration = await mobile.getNotificationRegistrationV2({ expoToken });
@@ -419,7 +516,7 @@ const updatedSubscriptions = await mobile.getNotificationSubscriptions(auth);
 const inbox = await mobile.getNotificationInboxV2({
   ...auth,
   limit: 20,
-  supportedTypes: ['deposit_completed', 'new_follower'],
+  supportedTypes: ['deposit_completed', 'new_follower', 'tip_received', 'tip_liked', 'tip_replied', 'feed_liked', 'feed_replied'],
 });
 // Acknowledge only notification IDs that were actually displayed.
 await mobile.markNotificationsSeen({ ...auth, notificationIds: displayedNotificationIds });
@@ -441,14 +538,15 @@ await mobile.markNotificationsSeen({ ...auth, notificationIds: displayedNotifica
   omission remains absent in the SDK model and means read state is unavailable. Reading does not
   acknowledge notifications. `markNotificationsSeen` updates notification read state independently of
   Tip receipts. Push delivery remains separate.
-  Existing notification data has no title/body, and these pages provide no unread count or delete operation.
+  New Tip and Feed engagement notifications include server-provided `title` and `body`; older notification
+  data may omit them. These pages provide no unread count or delete operation.
   Do not use the unimplemented legacy `notification_history` route.
   An unknown destination rejects the page with `MobileUnsupportedNotificationRouteError`.
 - `supportedTypes` is typed to the current `MOBILE_NOTIFICATION_TYPE_IDS` subset that this SDK
   can decode. Omission selects the server's default types and `[]` returns an empty page; at most 64
-  entries are allowed. Defaults may expand to routes this SDK cannot decode, causing the entire page
-  to reject with `MobileUnsupportedNotificationRouteError`. Pass an explicit supported subset for
-  stable decoding. Tip-specific notification types and unknown types are not supported by this client.
+  entries are allowed. Pass an explicit supported subset for stable decoding. Omission selects legacy
+  types, so explicitly include supported Tip and Feed types
+  to receive the new notifications. Unknown types are not supported by this client.
   The canonical signed field order is `type`, `cursor`, `limit`, then `supported_types` only when supplied;
   omitted cursor and limit remain explicit null. Keep the same filters when paging.
 - `recordProductEvents({ ...auth, events })` accepts 1-50 events atomically. Provide the fields required by `eventName`,
@@ -456,6 +554,18 @@ await mobile.markNotificationsSeen({ ...auth, notificationIds: displayedNotifica
   names are `notif_opened`, `market_viewed`, `chart_opened`, and `search`; obtain analytics consent first.
 - Legacy preferences remain supported and synchronize overlapping v2 fields. Keep legacy push parsing because
   order notifications may use a v1 fallback even for v2 registrations.
+
+`tip_received` routes to `tip` with the payment `tipId` for participant detail. `tip_liked` and
+`tip_replied` route to `tip_thread`; `feed_liked` can route to either `feed_thread` or `tip_thread`,
+and `feed_replied` routes to `feed_thread`. New notification data uses payload version 2 and template
+version 1. Push eligibility requires both a declared type and route; Inbox filters only by type.
+
+For a `tip_thread` route with an `originPostId`, open that root with
+`anchorTipItemId: route.feedItemId`, then find any `replyItemId` inside the group. On original 6313 or
+Tip anchor 6318, try an independent thread rooted at `feedItemId`, optionally with `anchorReplyId`.
+On 6312, first reopen the session and retry the original target. `feed_thread` uses `rootItemId` and
+optional `replyItemId` as `anchorReplyId`. Show unavailable content when the target cannot be read.
+Tip receipt read state, Inbox read state, and push delivery are independent.
 
 ### Linked Signers
 

@@ -206,14 +206,18 @@ export interface MobileServerPublicQueryRequestByType {
   };
   /** Read or navigate a comment thread. */
   feed_comments: MobileServerSocialFeedReadParams & {
-    /** Root UUID. */
+    /** Root post or standalone Tip's public Feed UUID. */
     root_item_id: string;
-    /** Thread cursor. */
+    /** Declare public Tip support; the SDK always sends true. */
+    include_tips?: boolean;
+    /** Thread cursor; mutually exclusive with both anchors. */
     cursor?: string;
     /** Top-level group count, 1-50; descendants do not consume the limit. */
     limit?: number;
-    /** Anchor at any depth selecting its top-level group; mutually exclusive with cursor. */
+    /** Reply anchor selecting its top-level group; mutually exclusive with cursor and the Tip anchor. */
     anchor_reply_id?: string;
+    /** Public Tip Feed UUID; mutually exclusive with cursor and the reply anchor. */
+    anchor_tip_item_id?: string;
     /** Original reading session. */
     session_id?: string;
   };
@@ -272,13 +276,18 @@ export interface MobileServerPublicQueryRequestByType {
   avatar_presets: Record<never, never>;
   /** Public recommendations with optional relationship perspective. */
   for_you_feed: MobileServerSocialFeedCategorizedParams &
-    MobileServerSocialFeedReadParams;
+    MobileServerSocialFeedReadParams & {
+      /** Declare public Tip support; the SDK always sends true. */
+      include_tips?: boolean;
+    };
   /** Public content from qualified authors. */
   top_traders_feed: MobileServerSocialFeedCategorizedParams &
     MobileServerSocialFeedReadParams;
-  /** Public content from authors followed by view_as. */
+  /** Content from followed authors; public Tips also qualify when their recipient is followed. */
   friends_feed: MobileServerSocialFeedCategorizedParams &
     MobileServerSocialFeedReadParams & {
+      /** Declare public Tip support; the SDK always sends true. */
+      include_tips?: boolean;
       /** Complete non-isolated identity subaccount; required on every request. */
       view_as: Hex;
     };
@@ -302,8 +311,12 @@ export interface MobileServerPublicQueryRequestByType {
     };
   /** Item details visible to view_as, optionally reusing a reading session. */
   feed_item: MobileServerSocialFeedReadParams & {
-    /** Target item UUID. */
-    item_id: string;
+    /** Public Feed UUID; exactly one of item_id or tip_id must be supplied. */
+    item_id?: string;
+    /** Payment UUID resolving a public Tip; excludes item_id. */
+    tip_id?: string;
+    /** Declare public Tip support; the SDK always sends true. */
+    include_tips?: boolean;
     /** Preview size, 0-3. */
     comment_preview_limit?: number;
     /** Omit to create a new reading session. */

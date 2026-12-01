@@ -214,6 +214,7 @@ describe('[mobile-client]: social feed transport', () => {
       }
       expect(requests[0].body).toEqual({
         type: 'for_you_feed',
+        include_tips: true,
         minimum_notional: 500,
         view_as: subaccountToHex(viewAs),
         viewer_token: 'OpaqueViewer',
@@ -346,10 +347,14 @@ describe('[mobile-client]: social feed transport', () => {
     const friends = await client.getFriendsFeed({ viewAs: subaccount });
     await client.getProfileFeed({ subaccount });
     expect(friends.items).toEqual([]);
-    expect(requests[0].body).toEqual({ type: 'for_you_feed' });
+    expect(requests[0].body).toEqual({
+      type: 'for_you_feed',
+      include_tips: true,
+    });
     expect(requests[1].body).toEqual({ type: 'top_traders_feed' });
     expect(requests[2].body).toEqual({
       type: 'friends_feed',
+      include_tips: true,
       view_as: subaccountToHex(subaccount),
     });
     expect(requests[3].body).toEqual({

@@ -1,11 +1,14 @@
+import type { EngineClient } from '@nadohq/engine-client';
+import type { IndexerClient } from '@nadohq/indexer-client';
 import {
   getNadoClientTypeHeaders,
+  QUOTE_PRODUCT_ID,
   subaccountToHex,
   WalletClientWithAccount,
   WalletNotProvidedError,
 } from '@nadohq/shared';
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
-import { bytesToString, keccak256, zeroHash } from 'viem';
+import { bytesToString, keccak256, zeroAddress, zeroHash } from 'viem';
 import {
   mapMobileAttributeOrdersResult,
   mapMobileAvatarPreset,
@@ -142,6 +145,7 @@ import {
   MobileRegisteredWallet,
   MobileRegisterExpoTokenParams,
   MobileRegisterExpoTokenV2Params,
+  MobileSendTipParams,
   MobileSetAvatarParams,
   MobileSetBioParams,
   MobileSetFeedLikeParams,
@@ -223,13 +227,17 @@ export interface MobileClientOpts {
    */
   url: string;
   /**
-   * Wallet client used to sign requests.
+   * Wallet client used to sign Mobile requests.
    */
   walletClient?: WalletClientWithAccount;
   /**
-   * If provided, this signer is used instead of `walletClient` for all signed requests.
+   * If provided, this signer is used instead of `walletClient` for outer Mobile requests.
    */
   linkedSignerWalletClient?: WalletClientWithAccount;
+  /** Engine client with the owner wallet used by {@link MobileClient.sendTip} to sign withdrawals. */
+  engineClient?: Pick<EngineClient, 'payloadBuilder'>;
+  /** Indexer client used by {@link MobileClient.sendTip} to resolve the recipient's DDA. */
+  indexerClient?: Pick<IndexerClient, 'getSubaccountDDA'>;
   /**
    * If provided, identifies the calling client, sent as a header with every request.
    */
@@ -256,9 +264,9 @@ export class MobileClient {
   }
 
   /**
-   * Sets the linked signer for requests
+   * Sets the linked signer for Mobile requests.
    *
-   * @param linkedSignerWalletClient The linkedSigner to use for all signatures. Set to null to revert to the chain signer
+   * @param linkedSignerWalletClient The signer for outer Mobile requests. Set to null to use the default wallet.
    */
   public setLinkedSigner(
     linkedSignerWalletClient: WalletClientWithAccount | null,
@@ -419,6 +427,7 @@ export class MobileClient {
 
   /**
    * Fetches chronological For You recommendations with server-side author/thread constraints.
+   * Includes public Tips by default. Market or minimum-notional filters exclude Tips.
    * Always public, with optional viewAs for relationship state. Preserve the session, viewAs, filters, and limit
    * when paging, including through empty pages with a nextCursor. A 6312 error requires a refresh.
    * @param params - Filters, pagination, optional viewing account, and browser credential; no signing identity.
@@ -431,6 +440,7 @@ export class MobileClient {
   ): Promise<MobileSocialFeedRankedPage> {
     const body: MobileServerPublicQueryRequest<'for_you_feed'> = {
       type: 'for_you_feed',
+      include_tips: true,
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),
       ...mapMobileSocialFeedReadParamsToServer(params),
@@ -472,6 +482,7 @@ export class MobileClient {
   ): Promise<MobileSocialFeedRankedPage> {
     const body: MobileServerPublicQueryRequest<'friends_feed'> = {
       type: 'friends_feed',
+      include_tips: true,
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),
       view_as: subaccountToHex(params.viewAs),
@@ -546,10 +557,11 @@ export class MobileClient {
   /**
    * Reads one item visible to viewAs, including that account's own hidden content.
    * Creates an item session directly when sessionId is omitted.
+   * Select exactly one public itemId or payment tipId. Public Tips are supported by default.
    * Reading does not increment views; use {@link recordFeedViews} independently when reporting views.
-   * @param params - Item UUID, preview limit, and optional existing session/read identity.
+   * @param params - Public item or payment UUID, preview limit, and optional existing session/read identity.
    * @returns The complete item and authorized reading session.
-   * @throws {MobileServerFailureError} On inaccessible content or session mismatch/expiry.
+   * @throws {MobileServerFailureError} On invalid selectors, inaccessible content, or session mismatch/expiry.
    * @throws {MobileUnsupportedFeedItemError} If the service returns an unsupported item kind.
    */
   async getFeedItem(
@@ -558,6 +570,8 @@ export class MobileClient {
     const body: MobileServerPublicQueryRequest<'feed_item'> = {
       type: 'feed_item',
       item_id: params.itemId,
+      tip_id: params.tipId,
+      include_tips: true,
       comment_preview_limit: params.commentPreviewLimit,
       session_id: params.sessionId,
       ...mapMobileSocialFeedReadParamsToServer(params),
@@ -573,8 +587,9 @@ export class MobileClient {
    * Accept only the current session and viewportRevision's latest requestSeq; discard stale patches and cursors together.
    * Updates currently always return reset=true. Apply author details, capabilities, and Tip totals even
    * if the item version is unchanged.
-   * Null clears only fields whose types allow it; capabilities and publicTipTotal are never null.
-   * omitted fields leave them unchanged. Stop polling off-screen and refresh on error 6312.
+   * Null clears only nullable fields. On reset, an omitted publicTipTotal clears its prior display value;
+   * other omitted fields remain unchanged. Retain a Tip's immutable payment identifiers and amount.
+   * Stop polling off-screen and refresh on error 6312.
    * @param params - Session, visible IDs, update baseline, sequence, and matching read identity.
    * @returns Item/position patches, revoked targets, and a new-content hint.
    * @throws {MobileServerFailureError} On invalid or unauthorized targets, session expiry, or unavailable data.
@@ -781,14 +796,16 @@ export class MobileClient {
   }
 
   /**
-   * Reads top-level comment groups with all readable descendants and bidirectional pagination.
-   * The limit counts groups, not descendants. Groups are newest first; their flat replies are oldest first,
-   * with depth then UUID breaking timestamp ties. An anchor at any depth selects its top-level group.
+   * Reads complete Reply or Tip groups in server order with bidirectional pagination; the limit counts groups.
+   * Ordinary hot replies may lead the thread; Tips rank by amount and occupy positions 2, 5, 8, and so on.
+   * Descendants and standalone-Tip replies remain oldest first. Never re-sort or split a returned group.
+   * Mixed threads include Tips by default. A Tip anchor is its public Feed UUID;
+   * to find a Tip descendant in an original-post thread, anchor the Tip group then inspect its replies.
    * Preview cursors open the first complete group page in the same snapshot; do not prepend preview items.
    * Independent reads create a public-only session; reused sessions retain their original scope.
-   * @param params - Root item, optional anchor or cursor (mutually exclusive), group limit, and read perspective.
+   * @param params - Public root item, at most one reply anchor, Tip anchor, or cursor, and read perspective.
    * Paging requires the original session and viewer token.
-   * @returns Complete comment groups, whole-thread reply and top-level counts, cursors, anchor, and session.
+   * @returns Complete groups, whole-thread counts including Tips, cursors, anchors, and session.
    * @throws {MobileServerFailureError} On invalid parameters, session mismatch or expiry, inaccessible content,
    * or unavailable data. Restart pagination with a new session after expiry; do not reuse the old cursor.
    */
@@ -799,8 +816,10 @@ export class MobileClient {
       type: 'feed_comments',
       root_item_id: params.rootItemId,
       cursor: params.cursor,
-      limit: params.limit,
       anchor_reply_id: params.anchorReplyId,
+      anchor_tip_item_id: params.anchorTipItemId,
+      include_tips: true,
+      limit: params.limit,
       session_id: params.sessionId,
       ...mapMobileSocialFeedReadParamsToServer(params),
     };
@@ -1093,9 +1112,8 @@ export class MobileClient {
 
   /**
    * Reads private accepted notifications and first-seen timestamps without acknowledging them.
-   * Omitted supportedTypes uses the server's default type set; an empty array returns no notifications.
-   * Server defaults may expand to unsupported routes and reject the whole page with
-   * MobileUnsupportedNotificationRouteError. Pass an explicit supported subset for stable decoding.
+   * Omitted supportedTypes returns legacy types; an empty array returns no notifications.
+   * Include supported Tip and Feed types explicitly to receive their notifications.
    * Explicit filters are typed to notification types this SDK can decode.
    * Keep the same type filter for every page in a cursor chain.
    * @param params - Wallet authentication, optional type filter, and cursor/page size (1-50, default 20).
@@ -1334,14 +1352,66 @@ export class MobileClient {
   }
 
   /**
-   * Submits an owner-signed cash withdrawal through Mobile's Tip flow.
+   * Resolves the recipient's DDA, signs a net USDT0 withdrawal with the Engine owner wallet, and
+   * submits it once through Mobile. The amount uses native USDT0 units (six decimals).
+   * No signed request is retained or retried. Show failed receipts as failed; on a thrown error,
+   * direct the user to Tip history instead of resending automatically.
+   *
+   * @throws {WalletNotProvidedError} If the Engine has no owner wallet or Mobile has no signing wallet.
+   * @throws {MobileServerFailureError} If Mobile rejects the submission before admission.
+   * @throws {Error} If Engine/Indexer clients are missing, the recipient DDA is zero, or lookup,
+   * owner signing, or submission fails.
+   */
+  async sendTip(params: MobileSendTipParams): Promise<MobileSubmitTipResult> {
+    const { engineClient, indexerClient } = this.opts;
+    if (!engineClient || !indexerClient) {
+      throw new Error('sendTip requires engineClient and indexerClient.');
+    }
+    const { amount, ...tipParams } = params;
+    const { address: recipientDda } = await indexerClient.getSubaccountDDA({
+      subaccount: params.recipientSubaccount,
+    });
+    if (recipientDda === zeroAddress) {
+      // A zero sendTo withdraws to the owner instead of the intended Tip recipient.
+      throw new Error('Invalid tip recipient');
+    }
+    const { tx, signature } =
+      await engineClient.payloadBuilder.buildWithdrawCollateralV2Payload({
+        subaccountOwner: params.subaccountOwner,
+        subaccountName: params.subaccountName,
+        productId: QUOTE_PRODUCT_ID,
+        amount,
+        sendTo: recipientDda,
+        appendix: 0,
+        spotLeverage: false,
+        maxFeeX18: params.maxFeeX18,
+        chainId: params.chainId,
+        verifyingAddr: params.verifyingAddr,
+      });
+    return this.submitTip({
+      ...tipParams,
+      withdrawal: tx,
+      withdrawalSignature: signature,
+    });
+  }
+
+  /**
+   * Submits an already owner-signed cash withdrawal through Mobile's Tip flow.
    * Use getTipDetail for participant progress and getTipsHistory for activity.
    * The outer Mobile authorization may use the linked signer, while the inner withdrawal must be signed
    * by the owner of the same subaccount. This method never dispatches an Engine withdrawal directly.
    *
-   * Preserve the original withdrawal, inner signature, and confirmed fee cap when recovering a lost
-   * response. Increase the cap only after an explicit user confirmation of a `failed` result whose
-   * processingReason is `FEE_TOO_LOW`, passing that result's version as expectedVersion.
+   * Use {@link sendTip} to build and submit a new owner-signed withdrawal once, without
+   * retaining signed requests, replaying them, or automatically reconfirming fees. Show a resolved
+   * receipt's progress or completion; show `failed`, including `FEE_TOO_LOW`, as failed. Sending a new
+   * Tip after a failed receipt requires a fresh fee quote, user confirmation, and new owner signature.
+   * If any step throws, direct the user to Tip history instead of resending automatically. An absent
+   * history record does not prove that the original submission was not accepted.
+   *
+   * The low-level protocol separately supports explicit recovery using the original withdrawal, inner
+   * signature, business fields, and confirmed fee cap after a lost response. Increase the cap only after
+   * explicit user confirmation of a `failed` result whose processingReason is `FEE_TOO_LOW`, passing
+   * that result's version as expectedVersion with the original withdrawal.
    * A sending result, or review_required with gateway.status accepted, confirms the sender's withdrawal.
    * @param params - Mobile authorization, recipient, card details, owner-signed withdrawal, and confirmed cap.
    * @returns Durable Tip identity and business state, including synchronous Gateway rejections.

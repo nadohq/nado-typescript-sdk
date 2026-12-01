@@ -53,7 +53,7 @@ void describe(
       mobile = new MobileClient({ url: ctx.endpoints.mobile });
     });
 
-    void test('accepts every exported social feed type as a public filter', async () => {
+    void test('accepts every exported feed filter with public Tips supported by default', async () => {
       for (const feedType of MOBILE_SOCIAL_FEED_TYPES) {
         const page = await mobile.getForYouFeed({
           feedTypes: [feedType],
@@ -71,6 +71,7 @@ void describe(
         });
         assertPage(page);
         for (const item of page.items) {
+          assert.ok(item.market);
           assert.equal(item.market.category, marketCategory);
         }
       }
@@ -171,7 +172,10 @@ void describe(
     });
 
     void test('reads Top Traders and its shared qualification cohort', async () => {
-      const page = await mobile.getTopTradersFeed({ viewAs, limit: 2 });
+      const page = await mobile.getTopTradersFeed({
+        viewAs,
+        limit: 2,
+      });
       assertPage(page);
       assert.equal(page.rankingVersion, 'chronological-v1');
       assert.equal(page.cohort.coverage.complete, true);
@@ -200,13 +204,28 @@ void describe(
       });
       assertPage(empty);
       assert.equal(empty.items.length, 0);
-      const friends = await mobile.getFriendsFeed({ viewAs, limit: 2 });
+      const friends = await mobile.getFriendsFeed({
+        viewAs,
+        limit: 2,
+      });
       assertPage(friends);
       assert.equal(friends.rankingVersion, 'chronological-v1');
       const { viewerToken, sessionId } = friends.readSession;
       assert.ok(viewerToken);
-      for (const item of friends.items)
-        assert.equal(item.author.isFollowing, true);
+      for (const item of friends.items) {
+        if (item.kind === 'tip') {
+          const profiles = await mobile.getProfiles({
+            subaccounts: [item.sender.subaccount, item.recipient.subaccount],
+            include: { followSummary: { viewAs } },
+          });
+          assert.ok(
+            profiles.some((profile) => profile.followSummary?.isFollowing),
+            'A Friends Tip must have a followed sender or recipient.',
+          );
+        } else {
+          assert.equal(item.author.isFollowing, true);
+        }
+      }
       if (friends.nextCursor !== null) {
         const next = await mobile.getFriendsFeed({
           viewAs,
@@ -256,13 +275,19 @@ void describe(
         limit: 2,
       });
       assertPage(page);
-      for (const item of page.items)
+      for (const item of page.items) {
+        assert.ok(item.market);
         assert.equal(item.market.productId, TEST_PRODUCT_IDS.PERP_BTC);
+      }
     });
 
     void test('reads a real author, position, and direct item session', async (context) => {
-      const page = await mobile.getForYouFeed({ limit: 2 });
-      const item = page.items.find((candidate) => candidate.kind !== 'reply');
+      const page = await mobile.getForYouFeed({
+        limit: 2,
+      });
+      const item = page.items.find(
+        (candidate) => candidate.kind !== 'reply' && candidate.kind !== 'tip',
+      );
       if (!item) {
         context.skip(
           'No published feed item is available to select an author and position.',
@@ -278,7 +303,11 @@ void describe(
       const positionId =
         item.kind === 'trade_row' ? item.positionId : item.position.positionId;
       assertPage(
-        await mobile.getPositionFeed({ positionId, viewAs, limit: 2 }),
+        await mobile.getPositionFeed({
+          positionId,
+          viewAs,
+          limit: 2,
+        }),
       );
       const detail = await mobile.getFeedItem({
         itemId: item.id,
@@ -338,23 +367,27 @@ function assertPage(page: MobileSocialFeedPage) {
     assert.ok(item, 'Feed pages must not contain undefined items');
     assertEnumMember(
       item.kind,
-      ['trade_card', 'trade_row', 'post', 'reply'],
+      ['trade_card', 'trade_row', 'post', 'reply', 'tip'],
       'item.kind',
     );
     assertFeedAuthor(item.author);
-    if (item.market.category !== null) {
-      assertEnumMember(
-        item.market.category,
-        MOBILE_SOCIAL_FEED_MARKET_CATEGORIES,
-        'item.market.category',
-      );
-    }
-    for (const category of item.market.sourceCategories) {
-      assertEnumMember(
-        category,
-        MOBILE_SOCIAL_FEED_SOURCE_CATEGORIES,
-        'item.market.sourceCategories',
-      );
+    if (item.market === null) {
+      assert.ok(item.kind === 'reply' || item.kind === 'tip');
+    } else {
+      if (item.market.category !== null) {
+        assertEnumMember(
+          item.market.category,
+          MOBILE_SOCIAL_FEED_MARKET_CATEGORIES,
+          'item.market.category',
+        );
+      }
+      for (const category of item.market.sourceCategories) {
+        assertEnumMember(
+          category,
+          MOBILE_SOCIAL_FEED_SOURCE_CATEGORIES,
+          'item.market.sourceCategories',
+        );
+      }
     }
     assert.ok(BigInt(item.version) > 0n);
     if (item.kind !== 'trade_row' && item.interaction.likedByMe !== null) {
@@ -366,8 +399,16 @@ function assertPage(page: MobileSocialFeedPage) {
       item.capabilities.canRecordView,
       'item.capabilities.canRecordView',
     );
+    if (item.kind === 'tip') {
+      assertNonEmptyString(item.tipId, 'item.tipId');
+      assertBigNumberFinite(item.netAmount, 'item.netAmount');
+      assert.ok(item.netAmount.isInteger() && item.netAmount.gt(0));
+      assert.equal(item.market, null);
+      assert.equal(item.productId, 0);
+      assert.equal(item.visibility, 'public');
+    }
     const position = (() => {
-      if (item.kind === 'trade_row') return null;
+      if (item.kind === 'trade_row' || item.kind === 'tip') return null;
       if (item.kind === 'reply') return item.attachedPosition;
       return item.position;
     })();
