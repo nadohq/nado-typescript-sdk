@@ -735,7 +735,7 @@ export interface GetIndexerLinkedSignerParams {
 export interface GetIndexerLinkedSignerResponse {
   totalTxLimit: BigNumber;
   remainingTxs: BigNumber;
-  // If remainingTxs is 0, this is the time until the next link signer tx can be sent
+  // Seconds until the next link signer tx can be sent. Zero unless remainingTxs is 0
   waitTimeUntilNextTx: BigNumber;
   // If zero address, none is configured
   signer: string;
@@ -755,7 +755,7 @@ export interface GetIndexerOrderSignerRateLimitParams {
 export interface GetIndexerOrderSignerRateLimitResponse {
   totalTxLimit: BigNumber;
   remainingTxs: BigNumber;
-  // If remainingTxs is 0, this is the time until the next add can be sent
+  // Seconds until the next add can be sent. Zero unless remainingTxs is 0
   waitTimeUntilNextTx: BigNumber;
   // Order signers as indexed, which can lag the engine's `order_signers` query
   orderSigners: string[];
