@@ -7,6 +7,7 @@ export * from './apis/perp';
 export * from './apis/rewards';
 export * from './apis/spot';
 export * from './apis/subaccount';
+export * from './displaySpace';
 
 // Subpackage exports
 export * from '@nadohq/engine-client';
