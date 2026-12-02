@@ -30,6 +30,103 @@ describe('roundToIncrement', () => {
     ).toBe('10.05');
   });
 
+  it('rounds without intermediate decimal rounding', () => {
+    // 1e21 - 1 must round down to 0, not up to a full increment
+    expect(
+      roundToIncrement(
+        toBigNumber('999999999999999999999'),
+        toBigNumber('1e21'),
+        BigNumber.ROUND_DOWN,
+      ).toFixed(),
+    ).toBe('0');
+    expect(
+      roundToIncrement(toBigNumber('1e-21'), toBigNumber('1e-20')).toFixed(),
+    ).toBe('0');
+    expect(
+      roundToIncrement(toBigNumber('19.999999999999999999999'), 10).toFixed(),
+    ).toBe('20');
+  });
+
+  it('respects rounding modes for negative values', () => {
+    expect(roundToIncrement(toBigNumber('-12'), 5).toFixed()).toBe('-10');
+    expect(
+      roundToIncrement(toBigNumber('-12'), 5, BigNumber.ROUND_DOWN).toFixed(),
+    ).toBe('-10');
+    expect(
+      roundToIncrement(toBigNumber('-12'), 5, BigNumber.ROUND_UP).toFixed(),
+    ).toBe('-15');
+    expect(
+      roundToIncrement(toBigNumber('-12'), 5, BigNumber.ROUND_CEIL).toFixed(),
+    ).toBe('-10');
+    expect(
+      roundToIncrement(toBigNumber('-12'), 5, BigNumber.ROUND_FLOOR).toFixed(),
+    ).toBe('-15');
+  });
+
+  it('leaves exact multiples untouched for directional modes', () => {
+    expect(
+      roundToIncrement(toBigNumber('-12'), 4, BigNumber.ROUND_UP).toFixed(),
+    ).toBe('-12');
+    expect(
+      roundToIncrement(toBigNumber('12'), 4, BigNumber.ROUND_CEIL).toFixed(),
+    ).toBe('12');
+    expect(
+      roundToIncrement(toBigNumber('-12'), 4, BigNumber.ROUND_FLOOR).toFixed(),
+    ).toBe('-12');
+  });
+
+  it('rounds exact halves per mode', () => {
+    expect(
+      roundToIncrement(
+        toBigNumber('2.5'),
+        1,
+        BigNumber.ROUND_HALF_DOWN,
+      ).toFixed(),
+    ).toBe('2');
+    expect(
+      roundToIncrement(
+        toBigNumber('3.5'),
+        1,
+        BigNumber.ROUND_HALF_DOWN,
+      ).toFixed(),
+    ).toBe('3');
+    expect(
+      roundToIncrement(
+        toBigNumber('-3.5'),
+        1,
+        BigNumber.ROUND_HALF_DOWN,
+      ).toFixed(),
+    ).toBe('-3');
+    expect(
+      roundToIncrement(
+        toBigNumber('2.5'),
+        1,
+        BigNumber.ROUND_HALF_EVEN,
+      ).toFixed(),
+    ).toBe('2');
+    expect(
+      roundToIncrement(
+        toBigNumber('3.5'),
+        1,
+        BigNumber.ROUND_HALF_EVEN,
+      ).toFixed(),
+    ).toBe('4');
+    expect(
+      roundToIncrement(
+        toBigNumber('2.5'),
+        1,
+        BigNumber.ROUND_HALF_UP,
+      ).toFixed(),
+    ).toBe('3');
+    expect(
+      roundToIncrement(
+        toBigNumber('-2.5'),
+        1,
+        BigNumber.ROUND_HALF_UP,
+      ).toFixed(),
+    ).toBe('-3');
+  });
+
   it('preserves number inputs as numbers', () => {
     const result: number = roundToIncrement(10.07, 0.05);
     expect(result).toBe(10.05);

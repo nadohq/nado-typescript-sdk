@@ -21,9 +21,51 @@ export function roundToIncrement<T extends number | BigNumber>(
     return val;
   }
 
-  const rounded = toBigNumber(val)
-    .div(inc)
-    .dp(0, roundingMode)
-    .multipliedBy(inc);
-  return (typeof val === 'number' ? rounded.toNumber() : rounded) as T;
+  const step = inc.abs();
+  const value = toBigNumber(val);
+  // `div()` rounds to DECIMAL_PLACES, so use the exact quotient/remainder instead
+  const quotient = value.dividedToIntegerBy(step);
+  const remainder = value.minus(quotient.times(step));
+  if (remainder.isZero()) {
+    return val;
+  }
+  const awayFromZero = remainder.isNegative()
+    ? quotient.minus(1)
+    : quotient.plus(1);
+
+  const mode = roundingMode ?? BigNumber.config().ROUNDING_MODE;
+  // Compare 2 * |remainder| with the increment instead of dividing it by 2
+  const doubledRemainder = remainder.abs().times(2);
+
+  let rounded: BigNumber;
+  switch (mode) {
+    case BigNumber.ROUND_UP:
+      rounded = awayFromZero;
+      break;
+    case BigNumber.ROUND_DOWN:
+      rounded = quotient;
+      break;
+    case BigNumber.ROUND_CEIL:
+      rounded = remainder.isNegative() ? quotient : awayFromZero;
+      break;
+    case BigNumber.ROUND_FLOOR:
+      rounded = remainder.isNegative() ? awayFromZero : quotient;
+      break;
+    case BigNumber.ROUND_HALF_DOWN:
+      rounded = doubledRemainder.gt(step) ? awayFromZero : quotient;
+      break;
+    case BigNumber.ROUND_HALF_EVEN:
+      rounded =
+        doubledRemainder.gt(step) ||
+        (doubledRemainder.eq(step) && !quotient.abs().mod(2).isZero())
+          ? awayFromZero
+          : quotient;
+      break;
+    default:
+      rounded = doubledRemainder.gte(step) ? awayFromZero : quotient;
+      break;
+  }
+
+  const result = rounded.times(step);
+  return (typeof val === 'number' ? result.toNumber() : result) as T;
 }
