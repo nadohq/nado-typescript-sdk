@@ -1359,6 +1359,7 @@ describe('order, trigger, and indexer display-space mappers', () => {
         maxAmount: addDecimals('5'),
         totalOpenAmount: addDecimals('6'),
         totalCloseAmount: addDecimals('4'),
+        liquidatedAmount: addDecimals('1'),
         averageEntryPrice: toBigNumber(800),
         averageExitPrice: toBigNumber(840),
       } as IndexerPosition,
@@ -1368,6 +1369,7 @@ describe('order, trigger, and indexer display-space mappers', () => {
     expect(position.maxAmount.eq(addDecimals('40'))).toBe(true);
     expect(position.totalOpenAmount.eq(addDecimals('48'))).toBe(true);
     expect(position.totalCloseAmount.eq(addDecimals('32'))).toBe(true);
+    expect(position.liquidatedAmount.eq(addDecimals('8'))).toBe(true);
     expect(position.averageEntryPrice.toFixed()).toBe('100');
     expect(position.averageExitPrice.toFixed()).toBe('105');
   });

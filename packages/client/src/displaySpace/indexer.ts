@@ -398,6 +398,10 @@ export function mapIndexerPositionToDisplay(
       rawPosition.totalCloseAmount,
       exchangeRate,
     ),
+    liquidatedAmount: toDisplayAmount(
+      rawPosition.liquidatedAmount,
+      exchangeRate,
+    ),
     averageEntryPrice: toDisplayPrice(
       rawPosition.averageEntryPrice,
       exchangeRate,
