@@ -383,7 +383,7 @@ export type MobileServerPublicQueryRequestType =
 
 /**
  * Params for each unsigned `public_execute`, keyed by request `type`. No signature, sender, or nonce is sent.
- * `record_feed_views` updates view counts without a credential. `position_presence` uses the original
+ * `record_feed_views` accepts an optional viewer credential. `position_presence` uses the original
  * reading session (`session_id`) and browser credential (`viewer_token`).
  * For `unregister_expo_token` and `update_preferences`, possession of an active Expo push token authorizes
  * the notification mutation: the backend resolves the token's owning wallet and mutates its state. These
@@ -398,10 +398,12 @@ export interface MobileServerPublicExecuteRequestByType {
     settings: MobileServerNotificationSettings;
   };
 
-  /** Independent unsigned batch view report; repeat requests increment again. */
+  /** Unsigned batch view report; repeat requests increment again. */
   record_feed_views: {
     /** 1–50 canonical lowercase item UUIDs before deduplication; duplicates count once in this request. */
     item_ids: string[];
+    /** Opaque credential from a read session. Omit for counter-only reports. */
+    viewer_token?: string;
   };
   /** Per-page visitor lease; no wallet signature. */
   position_presence: {

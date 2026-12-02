@@ -1986,13 +1986,15 @@ export interface MobileAttributeOrdersParams extends MobileSignedRequestParams {
   orderDigests: string[];
 }
 
-/** Unsigned batch view report, independent of reading sessions and prior detail reads. */
+/** Unsigned batch view report with optional viewer-bound seen tracking. */
 export interface MobileRecordFeedViewsParams {
   /**
    * 1–50 canonical lowercase item UUIDs before deduplication. Posts, trade cards, comments, and replies
    * may be mixed. Same-request duplicates count once; repeating the request counts again.
    */
   itemIds: string[];
+  /** Opaque viewer credential returned by a read session. Omit for counter-only reports. */
+  viewerToken?: string;
 }
 
 /** Parameters for full position history, not just published feed items. */

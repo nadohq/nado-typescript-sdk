@@ -215,12 +215,6 @@ export type MobileSignedInner =
       data_json: string;
     }
   | {
-      /** Viewer-bound batch of feed exposures. */
-      type: 'record_feed_views';
-      /** One to fifty canonical lowercase item UUIDs in request order. */
-      item_ids: string[];
-    }
-  | {
       /** Idempotent relationship mutation. */
       type: 'set_feed_like';
       /** Item UUID. */

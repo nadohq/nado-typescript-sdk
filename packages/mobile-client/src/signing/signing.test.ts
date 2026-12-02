@@ -263,25 +263,6 @@ describe('[mobile-client]: signing (offline)', () => {
       );
     });
 
-    it('signs raw exposure IDs in backend MessagePack order', () => {
-      const itemIds = [
-        '22222222-2222-4222-8222-222222222222',
-        '11111111-1111-4111-8111-111111111111',
-        '22222222-2222-4222-8222-222222222222',
-      ];
-      const canonical = canonicalizeMobileInner({
-        item_ids: itemIds,
-        type: 'record_feed_views',
-      });
-
-      expect(getMobilePayloadHash(canonical)).toBe(
-        '0xb08da1320813edbbf394420e28a4234ce4d117ba9199c21d60c7c719ce4bc385',
-      );
-      expect(MOBILE_EIP712_METHOD_BY_TYPE[canonical.type]).toBe(
-        'mobile:execute_record_feed_views',
-      );
-    });
-
     it('set_avatar (preset)', () => {
       const inner: MobileSignedInner = {
         type: 'set_avatar',
@@ -729,7 +710,6 @@ describe('[mobile-client]: social content signing', () => {
     },
     { type: 'create_feed_chart_drawing', item_id: itemId, data_json: 'false' },
     { type: 'update_feed_chart_drawing', item_id: itemId, data_json: '0' },
-    { type: 'record_feed_views', item_ids: [itemId, requestId] },
     { type: 'set_feed_like', item_id: itemId, is_liked: false },
   ];
   it.each(payloads)(

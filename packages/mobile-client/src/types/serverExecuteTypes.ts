@@ -125,8 +125,6 @@ export interface MobileServerExecuteResponseByType {
   update_notification_subscriptions: MobileServerEmptyExecuteResponse;
   /** Atomic event recording returns only status. */
   record_product_events: MobileServerEmptyExecuteResponse;
-  /** Atomic view and first-exposure recording returns only status. */
-  record_feed_views: MobileServerEmptyExecuteResponse;
   /** Published or idempotently recovered item. */
   create_feed_post: MobileServerSocialFeedPostResponse;
   /** Atomically published reply and updated count. */

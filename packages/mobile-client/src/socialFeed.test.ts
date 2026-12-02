@@ -256,8 +256,30 @@ describe('[mobile-client]: social feed transport', () => {
     expect(requests[1].body).toEqual(requests[0].body);
   });
 
+  it('passes the optional viewer token without sending a session ID or signing', async () => {
+    const { client, requests } = mockClient({ status: 'success' });
+    client.opts.walletClient = undefined;
+    const viewerToken = 'OpaqueViewer';
+    expect(
+      await client.recordFeedViews({ itemIds: [itemId], viewerToken }),
+    ).toEqual({
+      status: 'success',
+    });
+    expect(requests).toEqual([
+      {
+        url: 'https://mobile.example/v1/mobile/public_execute',
+        body: {
+          type: 'record_feed_views',
+          item_ids: [itemId],
+          viewer_token: viewerToken,
+        },
+      },
+    ]);
+  });
+
   it.each([
     [400, 6310],
+    [410, 6312],
     [503, 1006],
     [503, 6320],
   ])(
@@ -273,7 +295,10 @@ describe('[mobile-client]: social feed transport', () => {
         httpStatus,
       );
       await expect(
-        client.recordFeedViews({ itemIds: [itemId] }),
+        client.recordFeedViews({
+          itemIds: [itemId],
+          viewerToken: 'OpaqueViewer',
+        }),
       ).rejects.toMatchObject({
         name: 'MobileServerFailureError',
         errorCode,
