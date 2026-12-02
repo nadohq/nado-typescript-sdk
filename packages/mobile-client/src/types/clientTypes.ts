@@ -1304,7 +1304,12 @@ export interface MobileSocialFeedPage {
   readSession: MobileSocialFeedReadSession;
   /** Visible items in server order; deduplicate by ID without local reordering. */
   items: MobileSocialFeedItem[];
-  /** Divider offset in this page. Null means no divider here. Older servers omit it. */
+  /**
+   * Zero-based insertion offset into this page's `items` for the divider after the session's last promoted
+   * unseen item. `0` places it before the first item and `items.length` places it after the last item.
+   * Only the page containing that boundary has a non-null offset. `null` means no divider on this page.
+   * Older servers may omit the field.
+   */
   caughtUpIndex?: number | null;
   /** Opaque cursor; null only when pagination is complete. */
   nextCursor: string | null;
