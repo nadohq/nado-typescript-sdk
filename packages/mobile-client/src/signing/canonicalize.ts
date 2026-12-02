@@ -199,6 +199,8 @@ export function canonicalizeMobileInner(
         item_id: inner.item_id,
         data_json: inner.data_json,
       };
+    case 'record_feed_views':
+      return { type: inner.type, item_ids: [...inner.item_ids] };
     case 'set_feed_like':
       return {
         type: inner.type,

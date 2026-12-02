@@ -383,8 +383,8 @@ export type MobileServerPublicQueryRequestType =
 
 /**
  * Params for each unsigned `public_execute`, keyed by request `type`. No signature, sender, or nonce is sent.
- * `record_feed_views` and `position_presence` are authorized by the original reading session (`session_id`)
- * and browser credential (`viewer_token`), not an Expo push token.
+ * `record_feed_views` updates view counts without a credential. `position_presence` uses the original
+ * reading session (`session_id`) and browser credential (`viewer_token`).
  * For `unregister_expo_token` and `update_preferences`, possession of an active Expo push token authorizes
  * the notification mutation: the backend resolves the token's owning wallet and mutates its state. These
  * notification writes use the backend's last-write-wins commit order, so callers must serialize them.

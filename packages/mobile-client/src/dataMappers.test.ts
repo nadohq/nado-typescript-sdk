@@ -595,6 +595,35 @@ describe('[mobile-client]: content mapping', () => {
     });
   });
 
+  it('preserves placement and divider offsets with and without ranking metadata', () => {
+    const oldPage = {
+      items: [post, reply],
+      read_session: { ...history.read_session, mode: 'feed' as const },
+      next_cursor: null,
+      watermark: 'Watermark',
+    };
+    const legacyPage = mapMobileSocialFeedPage(oldPage);
+    expect(legacyPage).not.toHaveProperty('caughtUpIndex');
+    expect(legacyPage.items[0]).not.toHaveProperty('surfaceReason');
+
+    for (const offset of [null, 0, 1, oldPage.items.length]) {
+      const page = mapMobileSocialFeedPage({
+        ...oldPage,
+        caught_up_index: offset,
+        items: [
+          { ...post, surface_reason: 'unseen' },
+          { ...reply, surface_reason: 'recent' },
+        ],
+      });
+      expect(page.caughtUpIndex).toBe(offset);
+      expect(page.items.map(({ id }) => id)).toEqual([post.id, reply.id]);
+      expect(page.items.map(({ surfaceReason }) => surfaceReason)).toEqual([
+        'unseen',
+        'recent',
+      ]);
+    }
+  });
+
   it('maps empty image arrays in feeds, item details, and comments', () => {
     const serverReply = { ...reply };
     const serverPost = {

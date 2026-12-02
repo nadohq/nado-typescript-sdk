@@ -45,6 +45,7 @@ import {
   MobileSocialFeedRoiBasisQuality,
   MobileSocialFeedRoiBasisType,
   MobileSocialFeedSourceCategory,
+  MobileSocialFeedSurfaceReason,
   MobileSocialFeedTradeCardAction,
   MobileSocialFeedTradeSizeChangeAction,
   MobileSocialFeedTraderBadgeCode,
@@ -1145,6 +1146,8 @@ export interface MobileSocialFeedItemBase {
   createdAtMs: number;
   /** Sorting time in Unix milliseconds. */
   displayAtMs: number;
+  /** Placement in the current session, omitted by older servers. */
+  surfaceReason?: MobileSocialFeedSurfaceReason;
   /** Positive integer version string. */
   version: string;
   /** Market metadata. */
@@ -1301,6 +1304,8 @@ export interface MobileSocialFeedPage {
   readSession: MobileSocialFeedReadSession;
   /** Visible items in server order; deduplicate by ID without local reordering. */
   items: MobileSocialFeedItem[];
+  /** Divider offset in this page. Null means no divider here. Older servers omit it. */
+  caughtUpIndex?: number | null;
   /** Opaque cursor; null only when pagination is complete. */
   nextCursor: string | null;
   /** New-content baseline, not a pagination or update cursor. */
@@ -1309,7 +1314,7 @@ export interface MobileSocialFeedPage {
 
 /** Main-feed page with its ordering version. */
 export interface MobileSocialFeedRankedPage extends MobileSocialFeedPage {
-  /** Current ordering contract: chronological-v1. */
+  /** Ordering contract, such as chronological-v1 or unseen-posts-v1. */
   rankingVersion: string;
 }
 

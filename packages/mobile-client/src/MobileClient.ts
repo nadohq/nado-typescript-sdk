@@ -1223,6 +1223,23 @@ export class MobileClient {
   }
 
   /**
+   * Reports exposures and increments view counts for the signed viewing subaccount.
+   * Repeated reports can increment view counts again, even when the item was already seen.
+   * @param params - Viewing subaccount, signing options, and 1–50 canonical lowercase item UUIDs.
+   * @returns Only the success status, even when every target was skipped.
+   * @throws {WalletNotProvidedError} If neither a linked signer nor a default wallet is configured.
+   * @throws {MobileServerFailureError} If the batch, authentication, or service fails.
+   */
+  async recordFeedViewsSigned(
+    params: MobileSignedRequestParams & MobileRecordFeedViewsParams,
+  ): Promise<MobileServerSuccessResponse> {
+    const request = await this.getSignedRequest('record_feed_views', params, {
+      item_ids: params.itemIds,
+    });
+    return this.execute(request);
+  }
+
+  /**
    * Registers, renews, or leaves a page lease without signing or authenticating the displayed account.
    * Omitting watcherSubaccount preserves its value; null clears it. This operation does not record item views.
    * @param params - Authorized position, original session and viewer token, page-scoped viewSessionId,

@@ -851,6 +851,9 @@ export interface MobileServerSocialFeedCohort {
   coverage: MobileServerSocialFeedCohortCoverage;
 }
 
+/** Why the item occupies its slot in the current feed session. */
+export type MobileSocialFeedSurfaceReason = 'recent' | 'unseen';
+
 /** Metadata shared by social feed content. */
 export interface MobileServerSocialFeedItemBase {
   /** Item UUID. */
@@ -865,6 +868,8 @@ export interface MobileServerSocialFeedItemBase {
   created_at_ms: number;
   /** Sorting time in Unix milliseconds. */
   display_at_ms: number;
+  /** Placement in the current session, omitted by older servers. */
+  surface_reason?: MobileSocialFeedSurfaceReason;
   /** Positive integer version string. */
   version: string;
   /** Market metadata. */

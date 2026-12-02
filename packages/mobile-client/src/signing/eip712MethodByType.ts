@@ -28,6 +28,7 @@ export const MOBILE_EIP712_METHOD_BY_TYPE: Record<
     'mobile:execute_create_feed_comment_image_uploads',
   create_feed_chart_drawing: 'mobile:execute_create_feed_chart_drawing',
   update_feed_chart_drawing: 'mobile:execute_update_feed_chart_drawing',
+  record_feed_views: 'mobile:execute_record_feed_views',
   set_feed_like: 'mobile:execute_set_feed_like',
   attribute_orders: 'mobile:execute_attribute_orders',
   set_bio: 'mobile:execute_set_bio',
