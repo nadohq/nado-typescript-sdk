@@ -1023,6 +1023,9 @@ function mapMobileSocialFeedItemMetadata(
     author: mapMobileSocialFeedAuthor(server.author),
     createdAtMs: server.created_at_ms,
     displayAtMs: server.display_at_ms,
+    ...(server.surface_reason === undefined
+      ? {}
+      : { surfaceReason: server.surface_reason }),
     version: server.version,
     capabilities: mapMobileSocialFeedCapabilities(server.capabilities),
   };
@@ -1220,6 +1223,9 @@ export function mapMobileSocialFeedPage(
   return {
     readSession: mapMobileSocialFeedReadSession(server.read_session),
     items: server.items.map(mapMobileSocialFeedItem),
+    ...(server.caught_up_index === undefined
+      ? {}
+      : { caughtUpIndex: server.caught_up_index }),
     nextCursor: server.next_cursor,
     watermark: server.watermark,
   };

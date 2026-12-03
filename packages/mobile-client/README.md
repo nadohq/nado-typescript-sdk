@@ -342,13 +342,15 @@ push token rather than a wallet signature, so they still work at logout when a s
 
 `recordFeedViews` accepts `itemIds`, an array of 1–50 canonical lowercase UUIDs. Posts, trade cards,
 public Tips, comments, and replies can be mixed; only the supplied IDs increment, without incrementing their parents.
-It sends only `type` and `item_ids` to `/public_execute`, without a wallet signature or reading session,
-and returns `{ status: 'success' }`. Same-request duplicates count once, but another request increments
+It sends the batch to `/public_execute` without a wallet signature and returns `{ status: 'success' }`.
+Pass the opaque `readSession.viewerToken` to record seen state in addition to the view count.
+Without the token, only the view count is updated. Same-request duplicates count once, but another request increments
 again. Missing, deleted, unpublished, excluded, and unsupported targets are skipped; even an entirely
 skipped batch returns success. Invalid fields, UUIDs, or array sizes reject the entire batch.
 
 ```ts
 await mobile.recordFeedViews({ itemIds: [postId, commentId, replyId] });
+await mobile.recordFeedViews({ itemIds: [anotherPostId], viewerToken: page.readSession.viewerToken });
 ```
 
 This operation is **not idempotent**: retrying after an uncertain network failure may count twice.
@@ -358,8 +360,8 @@ comment groups and their `replies`, previews, or session updates; the report ret
 `setPositionPresence` still requires reading-session credentials and a page-scoped `viewSessionId`.
 Pagination, updates, and protected image reads also keep their existing session rules. Fetch uploaded
 image bytes with `getFeedImageBytes` using the original credentials and paths from image metadata.
-Legitimate session reads renew the idle expiration; use the latest `expiresAtMs`. View reports neither
-require nor renew a reading session.
+Legitimate session reads renew the idle expiration; use the latest `expiresAtMs`. View reports never
+send a reading session ID.
 
 ### Comment groups
 

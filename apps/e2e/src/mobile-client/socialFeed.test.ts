@@ -9,6 +9,7 @@ import {
   MobileClient,
   MobileSocialFeedAuthor,
   MobileSocialFeedPage,
+  MobileSocialFeedRankedPage,
 } from '@nadohq/mobile-client';
 import { Subaccount, subaccountFromHex } from '@nadohq/shared';
 import assert from 'node:assert/strict';
@@ -83,8 +84,7 @@ void describe(
         minimumNotional: 500,
         limit: 2,
       });
-      assertPage(page);
-      assert.equal(page.rankingVersion, 'chronological-v1');
+      assertMainFeedPage(page);
       const { sessionId, viewerToken } = page.readSession;
       assert.ok(viewerToken);
       if (page.nextCursor !== null) {
@@ -96,8 +96,9 @@ void describe(
           viewerToken,
           cursor: page.nextCursor,
         });
-        assertPage(next);
+        assertMainFeedPage(next);
         assert.equal(next.readSession.sessionId, sessionId);
+        assert.equal(next.rankingVersion, page.rankingVersion);
       }
       const updates = await mobile.getFeedUpdates({
         sessionId,
@@ -202,14 +203,13 @@ void describe(
         },
         limit: 2,
       });
-      assertPage(empty);
+      assertMainFeedPage(empty);
       assert.equal(empty.items.length, 0);
       const friends = await mobile.getFriendsFeed({
         viewAs,
         limit: 2,
       });
-      assertPage(friends);
-      assert.equal(friends.rankingVersion, 'chronological-v1');
+      assertMainFeedPage(friends);
       const { viewerToken, sessionId } = friends.readSession;
       assert.ok(viewerToken);
       for (const item of friends.items) {
@@ -234,8 +234,9 @@ void describe(
           viewerToken,
           cursor: friends.nextCursor,
         });
-        assertPage(next);
+        assertMainFeedPage(next);
         assert.equal(next.readSession.sessionId, sessionId);
+        assert.equal(next.rankingVersion, friends.rankingVersion);
       }
       const updates = await mobile.getFeedUpdates({
         viewerToken,
@@ -343,6 +344,22 @@ void describe(
   },
 );
 
+function assertMainFeedPage(page: MobileSocialFeedRankedPage) {
+  assertPage(page);
+  assertEnumMember(
+    page.rankingVersion,
+    ['chronological-v1', 'unseen-posts-v1'],
+    'page.rankingVersion',
+  );
+  if (page.rankingVersion === 'unseen-posts-v1') {
+    assert.notEqual(
+      page.caughtUpIndex,
+      undefined,
+      'Ranked pages must return the divider offset or null.',
+    );
+  }
+}
+
 function assertPage(page: MobileSocialFeedPage) {
   // Keep the anonymous session credential out of test logs.
   debugPrint('Social feed page', {
@@ -354,6 +371,10 @@ function assertPage(page: MobileSocialFeedPage) {
   });
   assert.ok(Array.isArray(page.items));
   assert.ok(page.items.length <= 2);
+  if (page.caughtUpIndex != null) {
+    assertNonNegativeInteger(page.caughtUpIndex, 'page.caughtUpIndex');
+    assert.ok(page.caughtUpIndex <= page.items.length);
+  }
   assert.equal(typeof page.watermark, 'string');
   assert.equal(typeof page.readSession.sessionId, 'string');
   assert.equal(page.readSession.mode, 'feed');

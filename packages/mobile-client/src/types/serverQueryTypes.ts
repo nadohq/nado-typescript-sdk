@@ -172,6 +172,13 @@ export interface MobileServerSocialFeedResponse {
   read_session: MobileServerSocialFeedReadSession;
   /** Visible items in server order; deduplicate by ID without local reordering. */
   items: MobileServerSocialFeedItem[];
+  /**
+   * Zero-based insertion offset into this page's `items` for the divider after the session's last promoted
+   * unseen item. `0` places it before the first item and `items.length` places it after the last item.
+   * Only the page containing that boundary has a non-null offset. `null` means no divider on this page.
+   * Older servers may omit the field.
+   */
+  caught_up_index?: number | null;
   /** Opaque cursor; null only when pagination is complete. */
   next_cursor: string | null;
   /** New-content baseline, not a pagination or update cursor. */
@@ -180,7 +187,7 @@ export interface MobileServerSocialFeedResponse {
 
 /** Main-feed page with its ordering version. */
 export interface MobileServerSocialFeedRankedResponse extends MobileServerSocialFeedResponse {
-  /** Current ordering contract: chronological-v1. */
+  /** Ordering contract, such as chronological-v1 or unseen-posts-v1. */
   ranking_version: string;
 }
 

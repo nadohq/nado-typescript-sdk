@@ -45,6 +45,7 @@ import {
   MobileSocialFeedRoiBasisQuality,
   MobileSocialFeedRoiBasisType,
   MobileSocialFeedSourceCategory,
+  MobileSocialFeedSurfaceReason,
   MobileSocialFeedTradeCardAction,
   MobileSocialFeedTradeSizeChangeAction,
   MobileSocialFeedTraderBadgeCode,
@@ -1145,6 +1146,8 @@ export interface MobileSocialFeedItemBase {
   createdAtMs: number;
   /** Sorting time in Unix milliseconds. */
   displayAtMs: number;
+  /** Placement in the current session, omitted by older servers. */
+  surfaceReason?: MobileSocialFeedSurfaceReason;
   /** Positive integer version string. */
   version: string;
   /** Market metadata. */
@@ -1301,6 +1304,13 @@ export interface MobileSocialFeedPage {
   readSession: MobileSocialFeedReadSession;
   /** Visible items in server order; deduplicate by ID without local reordering. */
   items: MobileSocialFeedItem[];
+  /**
+   * Zero-based insertion offset into this page's `items` for the divider after the session's last promoted
+   * unseen item. `0` places it before the first item and `items.length` places it after the last item.
+   * Only the page containing that boundary has a non-null offset. `null` means no divider on this page.
+   * Older servers may omit the field.
+   */
+  caughtUpIndex?: number | null;
   /** Opaque cursor; null only when pagination is complete. */
   nextCursor: string | null;
   /** New-content baseline, not a pagination or update cursor. */
@@ -1309,7 +1319,7 @@ export interface MobileSocialFeedPage {
 
 /** Main-feed page with its ordering version. */
 export interface MobileSocialFeedRankedPage extends MobileSocialFeedPage {
-  /** Current ordering contract: chronological-v1. */
+  /** Ordering contract, such as chronological-v1 or unseen-posts-v1. */
   rankingVersion: string;
 }
 
@@ -1981,13 +1991,15 @@ export interface MobileAttributeOrdersParams extends MobileSignedRequestParams {
   orderDigests: string[];
 }
 
-/** Unsigned batch view report, independent of reading sessions and prior detail reads. */
+/** Unsigned batch view report with optional viewer-bound seen tracking. */
 export interface MobileRecordFeedViewsParams {
   /**
    * 1–50 canonical lowercase item UUIDs before deduplication. Posts, trade cards, comments, and replies
    * may be mixed. Same-request duplicates count once; repeating the request counts again.
    */
   itemIds: string[];
+  /** Opaque viewer credential returned by a read session. Omit for counter-only reports. */
+  viewerToken?: string;
 }
 
 /** Parameters for full position history, not just published feed items. */

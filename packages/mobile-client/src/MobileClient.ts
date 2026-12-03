@@ -1203,12 +1203,13 @@ export class MobileClient {
   }
 
   /**
-   * Reports views for posts, trade cards, comments, and replies without signing or a reading session.
+   * Reports views for posts, trade cards, comments, and replies without signing.
+   * Pass the viewer credential from a read session to record seen state as well as view counts.
    * Duplicate IDs count once within a request; another request increments them again. Only supplied IDs
    * count, not their parents. Missing, deleted, unpublished, excluded, or unsupported targets are skipped.
    * A successful response does not identify skipped items. Read interaction.viewCount for current counts.
    * This operation is not idempotent: retrying an uncertain result may count twice. No automatic retry is made.
-   * @param params - itemIds: 1–50 canonical lowercase item UUIDs, including any same-request duplicates.
+   * @param params - The 1–50 canonical lowercase item UUIDs and optional opaque viewer credential.
    * @returns Only the success status, even when every target was skipped.
    * @throws {MobileServerFailureError} On invalid parameters, disabled writes, rate limiting, or unavailable data.
    */
@@ -1218,6 +1219,9 @@ export class MobileClient {
     const body: MobileServerPublicExecuteRequest<'record_feed_views'> = {
       type: 'record_feed_views',
       item_ids: params.itemIds,
+      ...(params.viewerToken === undefined
+        ? {}
+        : { viewer_token: params.viewerToken }),
     };
     return this.publicExecute(body);
   }
