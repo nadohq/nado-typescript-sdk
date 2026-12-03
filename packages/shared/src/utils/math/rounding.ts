@@ -2,6 +2,13 @@ import BigNumber from 'bignumber.js';
 import { toBigNumber } from './bigNumber';
 
 /**
+ * Widens numeric literal inputs to `number` while preserving `BigNumber` inputs.
+ */
+export type RoundedNumberResult<T extends number | BigNumber> = T extends number
+  ? number
+  : BigNumber;
+
+/**
  * Rounds a value to a specified number of decimal places.
  *
  * @param val - The value to round.
@@ -9,28 +16,15 @@ import { toBigNumber } from './bigNumber';
  * @param roundingMode - BigNumber rounding mode (defaults to `BigNumber.ROUND_HALF_UP`).
  * @returns The rounded value, preserving `number` vs `BigNumber`.
  */
-export function roundToDecimalPlaces(
-  val: number,
-  decimalPlaces?: number,
-  roundingMode?: BigNumber.RoundingMode,
-): number;
-export function roundToDecimalPlaces(
-  val: BigNumber,
-  decimalPlaces?: number,
-  roundingMode?: BigNumber.RoundingMode,
-): BigNumber;
-export function roundToDecimalPlaces(
-  val: number | BigNumber,
-  decimalPlaces?: number,
-  roundingMode?: BigNumber.RoundingMode,
-): number | BigNumber;
-export function roundToDecimalPlaces(
-  val: number | BigNumber,
+export function roundToDecimalPlaces<T extends number | BigNumber>(
+  val: T,
   decimalPlaces = 4,
   roundingMode: BigNumber.RoundingMode = BigNumber.ROUND_HALF_UP,
-): number | BigNumber {
+): RoundedNumberResult<T> {
   const rounded = toBigNumber(val).decimalPlaces(decimalPlaces, roundingMode);
-  return typeof val === 'number' ? rounded.toNumber() : rounded;
+  return (
+    typeof val === 'number' ? rounded.toNumber() : rounded
+  ) as RoundedNumberResult<T>;
 }
 
 /**
@@ -41,26 +35,13 @@ export function roundToDecimalPlaces(
  * @param roundingMode - BigNumber rounding mode (defaults to `BigNumber.ROUND_HALF_UP`).
  * @returns The rounded value, preserving `number` vs `BigNumber`.
  */
-export function roundToPrecision(
-  val: number,
-  significantDigits?: number,
-  roundingMode?: BigNumber.RoundingMode,
-): number;
-export function roundToPrecision(
-  val: BigNumber,
-  significantDigits?: number,
-  roundingMode?: BigNumber.RoundingMode,
-): BigNumber;
-export function roundToPrecision(
-  val: number | BigNumber,
-  significantDigits?: number,
-  roundingMode?: BigNumber.RoundingMode,
-): number | BigNumber;
-export function roundToPrecision(
-  val: number | BigNumber,
+export function roundToPrecision<T extends number | BigNumber>(
+  val: T,
   significantDigits = 8,
   roundingMode: BigNumber.RoundingMode = BigNumber.ROUND_HALF_UP,
-): number | BigNumber {
+): RoundedNumberResult<T> {
   const rounded = toBigNumber(val).precision(significantDigits, roundingMode);
-  return typeof val === 'number' ? rounded.toNumber() : rounded;
+  return (
+    typeof val === 'number' ? rounded.toNumber() : rounded
+  ) as RoundedNumberResult<T>;
 }
