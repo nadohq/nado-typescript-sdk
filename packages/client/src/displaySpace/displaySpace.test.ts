@@ -60,6 +60,7 @@ import {
   EMPTY_ASK_PRICE,
   EMPTY_BID_PRICE,
   TPSL_MAX_ORDER_SIZE_WITH_DECIMALS,
+  isTpSlMaxOrderSize,
 } from './consts';
 import {
   getRoundedIncrement,
@@ -192,6 +193,22 @@ function calcEstimatedLiquidationPrice({
 }
 
 describe('displaySpace conversions and helpers', () => {
+  it('isTpSlMaxOrderSize matches the 1e27 marker within <1% tolerance', () => {
+    const decimalAdjustedMaxSize = removeDecimals(
+      TPSL_MAX_ORDER_SIZE_WITH_DECIMALS,
+    );
+    expect(isTpSlMaxOrderSize(undefined)).toBe(false);
+    expect(isTpSlMaxOrderSize(decimalAdjustedMaxSize)).toBe(true);
+    expect(isTpSlMaxOrderSize(decimalAdjustedMaxSize.negated())).toBe(true);
+    expect(isTpSlMaxOrderSize(toBigNumber(1))).toBe(false);
+    expect(isTpSlMaxOrderSize(decimalAdjustedMaxSize.times(1.005))).toBe(true);
+    // Exactly 1% off is outside the tolerance
+    expect(isTpSlMaxOrderSize(decimalAdjustedMaxSize.times('1.01'))).toBe(
+      false,
+    );
+    expect(isTpSlMaxOrderSize(decimalAdjustedMaxSize.times(1.02))).toBe(false);
+  });
+
   it('preserves null and undefined in scalar conversions', () => {
     const rate = toBigNumber(8);
     expect(toDisplayPrice(null, rate)).toBeNull();
