@@ -10,11 +10,26 @@ import { BigNumberish, toBigNumber } from './bigNumber';
  * @param roundingMode - BigNumber rounding mode (defaults to `BigNumber.ROUND_HALF_UP`).
  * @returns The rounded value, preserving `number` vs `BigNumber`.
  */
-export function roundToIncrement<T extends number | BigNumber>(
-  val: T,
+export function roundToIncrement(
+  val: number,
+  increment: BigNumberish | undefined,
+  roundingMode?: BigNumber.RoundingMode,
+): number;
+export function roundToIncrement(
+  val: BigNumber,
+  increment: BigNumberish | undefined,
+  roundingMode?: BigNumber.RoundingMode,
+): BigNumber;
+export function roundToIncrement(
+  val: number | BigNumber,
+  increment: BigNumberish | undefined,
+  roundingMode?: BigNumber.RoundingMode,
+): number | BigNumber;
+export function roundToIncrement(
+  val: number | BigNumber,
   increment: BigNumberish | undefined,
   roundingMode: BigNumber.RoundingMode = BigNumber.ROUND_HALF_UP,
-): T {
+): number | BigNumber {
   const inc = increment ? toBigNumber(increment) : undefined;
 
   if (!inc || inc.isZero()) {
@@ -81,5 +96,5 @@ export function roundToIncrement<T extends number | BigNumber>(
   }
 
   const result = rounded.times(step);
-  return (typeof val === 'number' ? result.toNumber() : result) as T;
+  return typeof val === 'number' ? result.toNumber() : result;
 }

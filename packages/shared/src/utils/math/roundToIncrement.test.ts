@@ -210,9 +210,12 @@ describe('roundToIncrement', () => {
     }
   });
 
-  it('preserves number inputs as numbers', () => {
-    const result: number = roundToIncrement(10.07, 0.05);
-    expect(result).toBe(10.05);
+  it('preserves number inputs as widened numbers (not literal types)', () => {
+    const result = roundToIncrement(10.07, 0.05);
+    // Assigning another number verifies the inferred type is `number`, not literal `10.07`
+    let widened = result;
+    widened = 10.05;
+    expect(result).toBe(widened);
   });
 
   it('returns the original value when increment is undefined or zero', () => {
