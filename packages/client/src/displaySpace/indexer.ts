@@ -402,6 +402,11 @@ export function mapIndexerPositionToDisplay(
       rawPosition.liquidatedAmount,
       exchangeRate,
     ),
+    // Spot net interest is base-denominated; perp funding stays quote-denominated
+    netInterestPayment: toDisplayAmount(
+      rawPosition.netInterestPayment,
+      exchangeRate,
+    ),
     averageEntryPrice: toDisplayPrice(
       rawPosition.averageEntryPrice,
       exchangeRate,

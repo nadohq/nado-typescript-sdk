@@ -174,7 +174,11 @@ export function isValidDisplayPriceForIncrement({
   const displayPrice = toBigNumber(price);
   if (exchangeRate != null && !exchangeRate.eq(1)) {
     const rawPrice = toRawPrice(displayPrice, exchangeRate);
-    return roundToIncrement(rawPrice, rawPriceIncrement).gt(0);
+    return roundToIncrement(
+      rawPrice,
+      rawPriceIncrement,
+      BigNumber.ROUND_HALF_UP,
+    ).gt(0);
   }
   return displayPrice.mod(priceIncrement).eq(0);
 }
@@ -187,14 +191,14 @@ export function isValidDisplayPriceForIncrement({
  * @param value - Display-space value to round.
  * @param increment - Display-space price or size increment.
  * @param isDisplaySpaceScaled - Whether the market has a non-unit exchange rate.
- * @param roundingMode - Optional BigNumber rounding mode.
+ * @param roundingMode - BigNumber rounding mode (defaults to `BigNumber.ROUND_HALF_UP`).
  * @returns Rounded display value.
  */
 export function roundToDisplayIncrement(
   value: BigNumber,
   increment: BigNumber | undefined,
   isDisplaySpaceScaled: boolean,
-  roundingMode?: BigNumber.RoundingMode,
+  roundingMode: BigNumber.RoundingMode = BigNumber.ROUND_HALF_UP,
 ): BigNumber {
   if (!increment || increment.isZero() || increment.e == null) {
     return value;

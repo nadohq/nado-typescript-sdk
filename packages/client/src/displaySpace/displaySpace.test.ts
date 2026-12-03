@@ -1360,6 +1360,7 @@ describe('order, trigger, and indexer display-space mappers', () => {
         totalOpenAmount: addDecimals('6'),
         totalCloseAmount: addDecimals('4'),
         liquidatedAmount: addDecimals('1'),
+        netInterestPayment: addDecimals('2'),
         averageEntryPrice: toBigNumber(800),
         averageExitPrice: toBigNumber(840),
       } as IndexerPosition,
@@ -1370,6 +1371,7 @@ describe('order, trigger, and indexer display-space mappers', () => {
     expect(position.totalOpenAmount.eq(addDecimals('48'))).toBe(true);
     expect(position.totalCloseAmount.eq(addDecimals('32'))).toBe(true);
     expect(position.liquidatedAmount.eq(addDecimals('8'))).toBe(true);
+    expect(position.netInterestPayment.eq(addDecimals('16'))).toBe(true);
     expect(position.averageEntryPrice.toFixed()).toBe('100');
     expect(position.averageExitPrice.toFixed()).toBe('105');
   });
@@ -1597,6 +1599,23 @@ describe('mobile display-space mappers', () => {
     expect(mapMobileSocialFeedReplyToDisplay(unscaledReply, markets)).toBe(
       unscaledReply,
     );
+
+    // Tip groups must also scale their own preview replies
+    const tipGroup = {
+      kind: 'tip',
+      commentPreview: { items: [scaledReply] },
+      replies: [unscaledReply],
+    } as unknown as MobileSocialFeedThreadGroup;
+    const mappedTipGroup = mapMobileSocialFeedThreadGroupToDisplay(
+      tipGroup,
+      markets,
+    );
+    if (mappedTipGroup.kind === 'tip') {
+      expect(
+        mappedTipGroup.commentPreview.items[0].attachedPosition?.entryPrice?.toFixed(),
+      ).toBe('100');
+      expect(mappedTipGroup.replies[0]).toBe(unscaledReply);
+    }
   });
 
   it('mapMobileSocialFeedItemPatchToDisplay preserves omitted keys vs explicit null and scales attachedPosition independently', () => {

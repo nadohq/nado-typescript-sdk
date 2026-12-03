@@ -160,6 +160,7 @@ export function createDisplaySpaceConversions(
         price,
         getMarket(productId)?.priceIncrement,
         isDisplaySpaceScaled(productId),
+        BigNumber.ROUND_HALF_UP,
       ),
     roundDisplayAmount: (amount, productId) =>
       roundToDisplayIncrement(

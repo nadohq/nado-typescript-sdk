@@ -280,11 +280,13 @@ export function mapMobileSocialFeedThreadGroupToDisplay<
     } as T;
   }
 
-  if (mappedReplies === rawGroup.replies) {
+  // The tip itself carries its preview replies, so map it as an item too
+  const mappedTip = mapMobileSocialFeedItemToDisplay(rawGroup, marketsData);
+  if (mappedTip === rawGroup && mappedReplies === rawGroup.replies) {
     return rawGroup;
   }
   return {
-    ...rawGroup,
+    ...mappedTip,
     replies: mappedReplies,
   };
 }
