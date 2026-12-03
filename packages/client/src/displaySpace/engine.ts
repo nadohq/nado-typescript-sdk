@@ -44,9 +44,13 @@ import {
 } from './conversions';
 import {
   getDisplaySpaceExchangeRate,
-  scaleOrderAmountToDisplay,
   WithDisplaySpaceExchangeRates,
 } from './shared';
+import {
+  scaleAmountX18StringToDisplay,
+  scaleOrderAmountX18StringToDisplay,
+  scalePriceX18StringToDisplay,
+} from './x18Strings';
 
 /**
  * An engine symbol converted into display space while retaining its raw engine
@@ -285,15 +289,9 @@ export function mapEngineServerSubscriptionTradeEventToDisplay(
 
   return {
     ...rawEvent,
-    price: toDisplayPrice(toBigNumber(rawEvent.price), exchangeRate).toFixed(),
-    taker_qty: toDisplayAmount(
-      toBigNumber(rawEvent.taker_qty),
-      exchangeRate,
-    ).toFixed(),
-    maker_qty: toDisplayAmount(
-      toBigNumber(rawEvent.maker_qty),
-      exchangeRate,
-    ).toFixed(),
+    price: scalePriceX18StringToDisplay(rawEvent.price, exchangeRate),
+    taker_qty: scaleAmountX18StringToDisplay(rawEvent.taker_qty, exchangeRate),
+    maker_qty: scaleAmountX18StringToDisplay(rawEvent.maker_qty, exchangeRate),
   };
 }
 
@@ -316,26 +314,11 @@ export function mapEngineServerSubscriptionLatestCandlestickEventToDisplay(
 
   return {
     ...rawEvent,
-    open_x18: toDisplayPrice(
-      toBigNumber(rawEvent.open_x18),
-      exchangeRate,
-    ).toFixed(),
-    high_x18: toDisplayPrice(
-      toBigNumber(rawEvent.high_x18),
-      exchangeRate,
-    ).toFixed(),
-    low_x18: toDisplayPrice(
-      toBigNumber(rawEvent.low_x18),
-      exchangeRate,
-    ).toFixed(),
-    close_x18: toDisplayPrice(
-      toBigNumber(rawEvent.close_x18),
-      exchangeRate,
-    ).toFixed(),
-    volume: toDisplayAmount(
-      toBigNumber(rawEvent.volume),
-      exchangeRate,
-    ).toFixed(),
+    open_x18: scalePriceX18StringToDisplay(rawEvent.open_x18, exchangeRate),
+    high_x18: scalePriceX18StringToDisplay(rawEvent.high_x18, exchangeRate),
+    low_x18: scalePriceX18StringToDisplay(rawEvent.low_x18, exchangeRate),
+    close_x18: scalePriceX18StringToDisplay(rawEvent.close_x18, exchangeRate),
+    volume: scaleAmountX18StringToDisplay(rawEvent.volume, exchangeRate),
   };
 }
 
@@ -452,14 +435,14 @@ function scaleWsBidPriceX18(rawBid: string, exchangeRate: BigNumber): string {
   const bid = toBigNumber(rawBid);
   return BigNumbers.ZERO.eq(bid)
     ? rawBid
-    : toDisplayPrice(bid, exchangeRate).toFixed();
+    : scalePriceX18StringToDisplay(bid, exchangeRate);
 }
 
 function scaleWsAskPriceX18(rawAsk: string, exchangeRate: BigNumber): string {
   const ask = toBigNumber(rawAsk);
   return BigNumbers.MAX_I128.eq(ask)
     ? rawAsk
-    : toDisplayPrice(ask, exchangeRate).toFixed();
+    : scalePriceX18StringToDisplay(ask, exchangeRate);
 }
 
 function mapWsPriceTickToDisplay(
@@ -467,8 +450,8 @@ function mapWsPriceTickToDisplay(
   exchangeRate: BigNumber,
 ): EngineServerPriceTickLiquidity {
   return [
-    toDisplayPrice(toBigNumber(priceX18), exchangeRate).toFixed(),
-    toDisplayAmount(toBigNumber(liquidity), exchangeRate).toFixed(),
+    scalePriceX18StringToDisplay(priceX18, exchangeRate),
+    scaleAmountX18StringToDisplay(liquidity, exchangeRate),
   ];
 }
 
@@ -494,14 +477,8 @@ export function mapEngineServerSubscriptionBestBidOfferEventToDisplay(
     ...rawEvent,
     bid_price: scaleWsBidPriceX18(rawEvent.bid_price, exchangeRate),
     ask_price: scaleWsAskPriceX18(rawEvent.ask_price, exchangeRate),
-    bid_qty: toDisplayAmount(
-      toBigNumber(rawEvent.bid_qty),
-      exchangeRate,
-    ).toFixed(),
-    ask_qty: toDisplayAmount(
-      toBigNumber(rawEvent.ask_qty),
-      exchangeRate,
-    ).toFixed(),
+    bid_qty: scaleAmountX18StringToDisplay(rawEvent.bid_qty, exchangeRate),
+    ask_qty: scaleAmountX18StringToDisplay(rawEvent.ask_qty, exchangeRate),
   };
 }
 
@@ -597,19 +574,19 @@ export function mapEngineServerSubscriptionFillEventToDisplay(
 
   return {
     ...rawEvent,
-    price: toDisplayPrice(toBigNumber(rawEvent.price), exchangeRate).toFixed(),
-    filled_qty: toDisplayAmount(
-      toBigNumber(rawEvent.filled_qty),
+    price: scalePriceX18StringToDisplay(rawEvent.price, exchangeRate),
+    filled_qty: scaleAmountX18StringToDisplay(
+      rawEvent.filled_qty,
       exchangeRate,
-    ).toFixed(),
+    ),
     original_qty: isEntirePositionOrder
       ? rawEvent.original_qty
-      : toDisplayAmount(rawOriginal, exchangeRate).toFixed(),
+      : scaleAmountX18StringToDisplay(rawOriginal, exchangeRate),
     remaining_qty: isEntirePositionOrder
       ? rawOriginal
           .minus(toDisplayAmount(rawFilledTotal, exchangeRate))
-          .toFixed()
-      : toDisplayAmount(rawRemaining, exchangeRate).toFixed(),
+          .toFixed(0, BigNumber.ROUND_HALF_UP)
+      : scaleAmountX18StringToDisplay(rawRemaining, exchangeRate),
   };
 }
 
@@ -633,10 +610,7 @@ export function mapEngineServerSubscriptionPositionChangeEventToDisplay(
 
   return {
     ...rawEvent,
-    amount: toDisplayAmount(
-      toBigNumber(rawEvent.amount),
-      exchangeRate,
-    ).toFixed(),
+    amount: scaleAmountX18StringToDisplay(rawEvent.amount, exchangeRate),
   };
 }
 
@@ -660,10 +634,7 @@ export function mapEngineServerSubscriptionOrderUpdateEventToDisplay(
 
   return {
     ...rawEvent,
-    amount: scaleOrderAmountToDisplay(
-      toBigNumber(rawEvent.amount),
-      exchangeRate,
-    ).toFixed(),
+    amount: scaleOrderAmountX18StringToDisplay(rawEvent.amount, exchangeRate),
   };
 }
 
@@ -687,11 +658,8 @@ export function mapEngineServerSubscriptionLiquidationEventToDisplay(
 
   return {
     ...rawEvent,
-    amount: toDisplayAmount(
-      toBigNumber(rawEvent.amount),
-      exchangeRate,
-    ).toFixed(),
-    price: toDisplayPrice(toBigNumber(rawEvent.price), exchangeRate).toFixed(),
+    amount: scaleAmountX18StringToDisplay(rawEvent.amount, exchangeRate),
+    price: scalePriceX18StringToDisplay(rawEvent.price, exchangeRate),
   };
 }
 
@@ -715,18 +683,18 @@ export function mapEngineServerSubscriptionFundingPaymentEventToDisplay(
 
   return {
     ...rawEvent,
-    open_interest: toDisplayAmount(
-      toBigNumber(rawEvent.open_interest),
+    open_interest: scaleAmountX18StringToDisplay(
+      rawEvent.open_interest,
       exchangeRate,
-    ).toFixed(),
-    cumulative_funding_long_x18: toDisplayPrice(
-      toBigNumber(rawEvent.cumulative_funding_long_x18),
+    ),
+    cumulative_funding_long_x18: scalePriceX18StringToDisplay(
+      rawEvent.cumulative_funding_long_x18,
       exchangeRate,
-    ).toFixed(),
-    cumulative_funding_short_x18: toDisplayPrice(
-      toBigNumber(rawEvent.cumulative_funding_short_x18),
+    ),
+    cumulative_funding_short_x18: scalePriceX18StringToDisplay(
+      rawEvent.cumulative_funding_short_x18,
       exchangeRate,
-    ).toFixed(),
+    ),
   };
 }
 

@@ -1,11 +1,12 @@
 import { toBigNumber } from '@nadohq/shared';
 import { TriggerOrderInfo } from '@nadohq/trigger-client';
-import { toDisplayAmount, toDisplayPrice } from './conversions';
+import { toDisplayPrice } from './conversions';
 import {
   WithDisplaySpaceExchangeRates,
   getDisplaySpaceExchangeRate,
   scaleOrderAmountToDisplay,
 } from './shared';
+import { scaleAmountX18StringToDisplay } from './x18Strings';
 
 /**
  * Converts a trigger order info record into display space.
@@ -49,10 +50,7 @@ export function mapTriggerOrderInfoToDisplay(
               criteria: {
                 ...triggerCriteria.criteria,
                 amounts: triggerCriteria.criteria.amounts?.map((rawAmount) =>
-                  toDisplayAmount(
-                    toBigNumber(rawAmount),
-                    exchangeRate,
-                  ).toFixed(),
+                  scaleAmountX18StringToDisplay(rawAmount, exchangeRate),
                 ),
               },
             },

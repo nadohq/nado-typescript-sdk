@@ -2403,4 +2403,200 @@ describe('additional engine WS, engine REST, and indexer display-space mappers',
     expect(mappedV2Symbol.minSize).toBe(addDecimals('5').toFixed());
     expect(mappedV2Symbol.maxOpenInterest?.toFixed()).toBe('5000000');
   });
+
+  it('serializes scaled x18 strings as valid integers for non-terminating exchange rates', () => {
+    const xStockMarkets = marketsWithRate('1.003456075896837599');
+    const assertIntString = (val: unknown) => {
+      expect(typeof val).toBe('string');
+      expect(val).toMatch(/^-?\d+$/);
+      expect(() => BigInt(val as string)).not.toThrow();
+    };
+
+    const trade = mapEngineServerSubscriptionTradeEventToDisplay(
+      {
+        type: 'trade',
+        product_id: PID,
+        timestamp: '1000',
+        price: '250010000000000000000',
+        taker_qty: '2000000000000000',
+        maker_qty: '-2000000000000000',
+        is_taker_buyer: true,
+      },
+      xStockMarkets,
+    );
+    assertIntString(trade.price);
+    assertIntString(trade.taker_qty);
+    assertIntString(trade.maker_qty);
+    expect(trade.price).toBe('249148922414520116018');
+    expect(trade.taker_qty).toBe('2006912151793675');
+
+    const candle = mapEngineServerSubscriptionLatestCandlestickEventToDisplay(
+      {
+        type: 'latest_candlestick',
+        product_id: PID,
+        timestamp: '1000',
+        granularity: 60,
+        open_x18: '250010000000000000000',
+        high_x18: '250090000000000000000',
+        low_x18: '249990000000000000000',
+        close_x18: '250030000000000000000',
+        volume: '2000000000000000',
+      },
+      xStockMarkets,
+    );
+    assertIntString(candle.open_x18);
+    assertIntString(candle.high_x18);
+    assertIntString(candle.low_x18);
+    assertIntString(candle.close_x18);
+    assertIntString(candle.volume);
+
+    const bbo = mapEngineServerSubscriptionBestBidOfferEventToDisplay(
+      {
+        type: 'best_bid_offer',
+        product_id: PID,
+        timestamp: '1000',
+        bid_price: '250010000000000000000',
+        ask_price: '250030000000000000000',
+        bid_qty: '2000000000000000',
+        ask_qty: '2000000000000000',
+      },
+      xStockMarkets,
+    );
+    assertIntString(bbo.bid_price);
+    assertIntString(bbo.ask_price);
+    assertIntString(bbo.bid_qty);
+    assertIntString(bbo.ask_qty);
+
+    const depth = mapEngineServerSubscriptionBookDepthEventToDisplay(
+      {
+        type: 'book_depth',
+        product_id: PID,
+        last_max_timestamp: '1',
+        min_timestamp: '1',
+        max_timestamp: '2',
+        bids: [['250010000000000000000', '2000000000000000']],
+        asks: [['250030000000000000000', '2000000000000000']],
+      },
+      xStockMarkets,
+    );
+    assertIntString(depth.bids[0][0]);
+    assertIntString(depth.bids[0][1]);
+    assertIntString(depth.asks[0][0]);
+    assertIntString(depth.asks[0][1]);
+
+    const allBbo = mapEngineServerSubscriptionAllBboEventToDisplay(
+      {
+        type: 'all_bbo',
+        time: '1000',
+        bbos: {
+          [String(PID)]: {
+            bid: '250010000000000000000',
+            ask: '250030000000000000000',
+          },
+        },
+      },
+      xStockMarkets,
+    );
+    assertIntString(allBbo.bbos[String(PID)].bid);
+    assertIntString(allBbo.bbos[String(PID)].ask);
+
+    const fill = mapEngineServerSubscriptionFillEventToDisplay(
+      {
+        type: 'fill',
+        product_id: PID,
+        timestamp: '1000',
+        subaccount: '0x0',
+        order_digest: '0x1',
+        price: '250010000000000000000',
+        filled_qty: '2000000000000000',
+        remaining_qty:
+          TPSL_MAX_ORDER_SIZE_WITH_DECIMALS.minus('2000000000000000').toFixed(),
+        original_qty: TPSL_MAX_ORDER_SIZE_WITH_DECIMALS.toFixed(),
+        is_taker: true,
+        is_bid: true,
+        fee: '1000000000000000',
+        submission_idx: '1',
+        appendix: '0',
+      },
+      xStockMarkets,
+    );
+    assertIntString(fill.price);
+    assertIntString(fill.filled_qty);
+    assertIntString(fill.original_qty);
+    assertIntString(fill.remaining_qty);
+
+    const matchEvent = mapIndexerMatchEventToDisplay(
+      {
+        productId: PID,
+        order: {
+          priceX18: '250010000000000000000',
+          amount: '2000000000000000',
+        },
+        baseFilled: toBigNumber('2000000000000000'),
+        cumulativeBaseFilled: toBigNumber('2000000000000000'),
+        closedAmount: toBigNumber('0'),
+        preBalances: { base: { amount: toBigNumber('0') } },
+        postBalances: { base: { amount: toBigNumber('2000000000000000') } },
+      } as unknown as IndexerMatchEvent,
+      xStockMarkets,
+    );
+    assertIntString(matchEvent.order.priceX18);
+    assertIntString(matchEvent.order.amount);
+
+    const v2Symbol = mapIndexerV2SymbolToDisplay(
+      {
+        productId: PID,
+        symbol: 'wQQQx',
+        priceIncrement: toBigNumber('0.01'),
+        sizeIncrement: '2000000000000000',
+        minSize: '5000000000000000000',
+        maxOpenInterest: null,
+      } as unknown as IndexerV2Symbol,
+      xStockMarkets,
+    );
+    assertIntString(v2Symbol.sizeIncrement);
+    expect(v2Symbol.sizeIncrement).toBe('2006912151793675');
+
+    // TWAP amounts are x18 integer strings; price-trigger triggerPrice stays decimal
+    const twapOrder = mapTriggerOrderInfoToDisplay(
+      {
+        order: {
+          productId: PID,
+          price: toBigNumber('250.01'),
+          amount: toBigNumber('2000000000000000'),
+          triggerCriteria: {
+            type: 'time',
+            criteria: { interval: 60, amounts: ['2000000000000000'] },
+          },
+        },
+      } as unknown as TriggerOrderInfo,
+      xStockMarkets,
+    );
+    if (twapOrder.order.triggerCriteria.type === 'time') {
+      assertIntString(twapOrder.order.triggerCriteria.criteria.amounts?.[0]);
+    }
+
+    const priceTriggerOrder = mapTriggerOrderInfoToDisplay(
+      {
+        order: {
+          productId: PID,
+          price: toBigNumber('250.01'),
+          amount: toBigNumber('2000000000000000'),
+          triggerCriteria: {
+            type: 'price',
+            criteria: {
+              type: 'oracle_price_above',
+              triggerPrice: toBigNumber('250.01'),
+            },
+          },
+        },
+      } as unknown as TriggerOrderInfo,
+      xStockMarkets,
+    );
+    if (priceTriggerOrder.order.triggerCriteria.type === 'price') {
+      const { triggerPrice } = priceTriggerOrder.order.triggerCriteria.criteria;
+      expect(typeof triggerPrice).toBe('string');
+      expect(triggerPrice).toContain('.');
+    }
+  });
 });

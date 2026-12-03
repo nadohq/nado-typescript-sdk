@@ -29,6 +29,10 @@ import {
   mapMarketToDisplay,
   scaleOrderAmountToDisplay,
 } from './shared';
+import {
+  scaleOrderAmountX18StringToDisplay,
+  scalePriceX18StringToDisplay,
+} from './x18Strings';
 
 /**
  * An indexer v2 symbol converted into display space while retaining its raw engine
@@ -187,14 +191,14 @@ export function mapIndexerMatchEventToDisplay(
     ...rawEvent,
     order: {
       ...rawEvent.order,
-      priceX18: toDisplayPrice(
-        toBigNumber(rawEvent.order.priceX18),
+      priceX18: scalePriceX18StringToDisplay(
+        rawEvent.order.priceX18,
         exchangeRate,
-      ).toFixed(),
-      amount: scaleOrderAmountToDisplay(
-        toBigNumber(rawEvent.order.amount),
+      ),
+      amount: scaleOrderAmountX18StringToDisplay(
+        rawEvent.order.amount,
         exchangeRate,
-      ).toFixed(),
+      ),
     },
     baseFilled: toDisplayAmount(rawEvent.baseFilled, exchangeRate),
     cumulativeBaseFilled: toDisplayAmount(
@@ -536,7 +540,7 @@ export function mapIndexerV2SymbolToDisplay(
     sizeIncrement: toDisplayAmountIncrement(
       toBigNumber(rawSymbol.sizeIncrement),
       exchangeRate,
-    ).toFixed(),
+    ).toFixed(0, BigNumber.ROUND_DOWN),
     rawPriceIncrement: rawSymbol.priceIncrement,
     rawSizeIncrement: rawSymbol.sizeIncrement,
   };
