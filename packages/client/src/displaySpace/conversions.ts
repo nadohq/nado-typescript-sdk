@@ -172,6 +172,9 @@ export function isValidDisplayPriceForIncrement({
   exchangeRate,
 }: IsValidDisplayPriceForIncrementParams): boolean {
   const displayPrice = toBigNumber(price);
+  if (!displayPrice.isFinite()) {
+    return false;
+  }
   if (exchangeRate != null && !exchangeRate.eq(1)) {
     const rawPrice = toRawPrice(displayPrice, exchangeRate);
     return roundToIncrement(

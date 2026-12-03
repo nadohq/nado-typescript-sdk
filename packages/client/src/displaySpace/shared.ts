@@ -147,12 +147,12 @@ export function mapMarketToDisplay<T extends Market>(
 }
 
 /**
- * Scales a raw order amount (x18) to display space, leaving the 1e27 "close entire
- * position" TP/SL marker untouched (it is a dimensionless marker, not a token size).
+ * Scales a raw order amount (x18) to display space, leaving the 1e27 client-convention
+ * sentinel for "close entire position" TP/SL orders untouched.
  *
  * @param rawAmount - Raw order amount (x18).
  * @param exchangeRate - Product's raw-to-display exchange rate.
- * @returns Order amount in display space (or the untouched 1e27 marker).
+ * @returns Order amount in display space (or the untouched 1e27 sentinel).
  */
 export function scaleOrderAmountToDisplay(
   rawAmount: BigNumber,
@@ -165,11 +165,11 @@ export function scaleOrderAmountToDisplay(
 
 /**
  * Scales a display order amount (x18) back to raw engine space, leaving the 1e27
- * "close entire position" TP/SL marker untouched (dimensionless marker, not a token size).
+ * client-convention sentinel for "close entire position" TP/SL orders untouched.
  *
  * @param displayAmount - Display-space order amount (x18).
  * @param exchangeRate - Product's raw-to-display exchange rate.
- * @returns Order amount in raw engine space (or the untouched 1e27 marker).
+ * @returns Order amount in raw engine space (or the untouched 1e27 sentinel).
  */
 export function scaleOrderAmountToRaw(
   displayAmount: BigNumber,

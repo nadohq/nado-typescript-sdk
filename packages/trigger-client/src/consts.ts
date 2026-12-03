@@ -2,7 +2,7 @@ import { removeDecimals, toBigNumber } from '@nadohq/shared';
 import BigNumber from 'bignumber.js';
 
 /**
- * Dimensionless marker size (x18) used for "close entire position" TP/SL orders.
+ * Client-convention sentinel size (x18) used for "close entire position" TP/SL orders.
  * Large enough to cover any position without overflowing backend math.
  */
 export const TPSL_MAX_ORDER_SIZE_WITH_DECIMALS = toBigNumber('1e27');

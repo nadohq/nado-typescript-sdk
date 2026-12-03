@@ -687,6 +687,9 @@ describe('createDisplaySpaceConversions', () => {
     // Price validation
     expect(conversions.isValidPriceForIncrement('75.123', PID)).toBe(true);
     expect(conversions.isValidPriceForIncrement('0.001', PID)).toBe(false);
+    expect(conversions.isValidPriceForIncrement(Infinity, PID)).toBe(false);
+    expect(conversions.isValidPriceForIncrement(NaN, PID)).toBe(false);
+    expect(conversions.isValidPriceForIncrement('abc', PID)).toBe(false);
     expect(conversions.isValidPriceForIncrement('10.05', UNSCALED_PID)).toBe(
       true,
     );
@@ -705,6 +708,9 @@ describe('createDisplaySpaceConversions', () => {
 
     // Size validation
     expect(conversions.isValidSizeForIncrement('1.23456', PID)).toBe(true);
+    expect(conversions.isValidSizeForIncrement('abc', PID)).toBe(false);
+    expect(conversions.isValidSizeForIncrement(NaN, PID)).toBe(false);
+    expect(conversions.isValidSizeForIncrement(Infinity, PID)).toBe(false);
     expect(conversions.isValidSizeForIncrement('1.05', UNSCALED_PID)).toBe(
       true,
     );

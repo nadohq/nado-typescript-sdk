@@ -150,10 +150,17 @@ export function createDisplaySpaceConversions(
     },
     isValidSizeForIncrement: (val, productId) => {
       const market = getMarket(productId);
-      if (!market || isDisplaySpaceScaled(productId)) {
+      if (!market) {
         return true;
       }
-      return toBigNumber(val).mod(removeDecimals(market.sizeIncrement)).eq(0);
+      const size = toBigNumber(val);
+      if (!size.isFinite()) {
+        return false;
+      }
+      if (isDisplaySpaceScaled(productId)) {
+        return true;
+      }
+      return size.mod(removeDecimals(market.sizeIncrement)).eq(0);
     },
     roundDisplayPrice: (price, productId) =>
       roundToDisplayIncrement(
