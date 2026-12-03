@@ -139,7 +139,7 @@ export function getRoundedIncrement<T extends BigNumber | null | undefined>(
   increment: T,
 ): DisplaySpaceConversionResult<T> {
   return (
-    increment != null ? increment.sd(1) : increment
+    increment != null ? increment.sd(1, BigNumber.ROUND_HALF_UP) : increment
   ) as DisplaySpaceConversionResult<T>;
 }
 
