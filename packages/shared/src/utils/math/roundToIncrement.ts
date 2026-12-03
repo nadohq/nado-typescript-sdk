@@ -38,63 +38,21 @@ export function roundToIncrement(
 
   const step = inc.abs();
   const value = toBigNumber(val);
-  // `div()` rounds to DECIMAL_PLACES, so use the exact quotient/remainder instead
+  // Use exact quotient/remainder so `div()` doesn't round to DECIMAL_PLACES first
   const quotient = value.dividedToIntegerBy(step);
   const remainder = value.minus(quotient.times(step));
   if (remainder.isZero()) {
     return val;
   }
-  const awayFromZero = remainder.isNegative()
-    ? quotient.minus(1)
-    : quotient.plus(1);
-
-  // Compare 2 * |remainder| with the increment instead of dividing it by 2
-  const doubledRemainder = remainder.abs().times(2);
-
-  let rounded: BigNumber;
-  switch (roundingMode) {
-    case BigNumber.ROUND_UP:
-      rounded = awayFromZero;
-      break;
-    case BigNumber.ROUND_DOWN:
-      rounded = quotient;
-      break;
-    case BigNumber.ROUND_CEIL:
-      rounded = remainder.isNegative() ? quotient : awayFromZero;
-      break;
-    case BigNumber.ROUND_FLOOR:
-      rounded = remainder.isNegative() ? awayFromZero : quotient;
-      break;
-    case BigNumber.ROUND_HALF_DOWN:
-      rounded = doubledRemainder.gt(step) ? awayFromZero : quotient;
-      break;
-    case BigNumber.ROUND_HALF_EVEN:
-      rounded =
-        doubledRemainder.gt(step) ||
-        (doubledRemainder.eq(step) && !quotient.abs().mod(2).isZero())
-          ? awayFromZero
-          : quotient;
-      break;
-    case BigNumber.ROUND_HALF_CEIL:
-      rounded =
-        doubledRemainder.gt(step) ||
-        (doubledRemainder.eq(step) && !remainder.isNegative())
-          ? awayFromZero
-          : quotient;
-      break;
-    case BigNumber.ROUND_HALF_FLOOR:
-      rounded =
-        doubledRemainder.gt(step) ||
-        (doubledRemainder.eq(step) && remainder.isNegative())
-          ? awayFromZero
-          : quotient;
-      break;
-    case BigNumber.ROUND_HALF_UP:
-    default:
-      rounded = doubledRemainder.gte(step) ? awayFromZero : quotient;
-      break;
+  // Map remainder/step to a 1-dp proxy (<0.5, =0.5, >0.5) so BigNumber handles all rounding modes
+  const cmp = remainder.abs().times(2).comparedTo(step);
+  if (cmp === null) {
+    return val;
   }
-
-  const result = rounded.times(step);
+  const frac = cmp < 0 ? 0.1 : cmp > 0 ? 0.9 : 0.5;
+  const proxy = remainder.isNegative()
+    ? quotient.minus(frac)
+    : quotient.plus(frac);
+  const result = proxy.integerValue(roundingMode).times(step);
   return typeof val === 'number' ? result.toNumber() : result;
 }
