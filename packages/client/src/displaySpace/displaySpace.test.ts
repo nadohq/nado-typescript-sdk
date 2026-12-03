@@ -204,6 +204,19 @@ describe('displaySpace conversions and helpers', () => {
     expect(toRawAmount(undefined, rate)).toBeUndefined();
   });
 
+  it('preserves precision for tiny prices and amounts past DECIMAL_PLACES', () => {
+    const rate = toBigNumber(1000);
+    const tinyPrice = toBigNumber('1e-18');
+    const displayPrice = toDisplayPrice(tinyPrice, rate);
+    expect(displayPrice.eq(toBigNumber('1e-21'))).toBe(true);
+    expect(toRawPrice(displayPrice, rate).eq(tinyPrice)).toBe(true);
+
+    const tinyAmount = toBigNumber('1e-18');
+    const rawAmount = toRawAmount(tinyAmount, rate);
+    expect(rawAmount.eq(toBigNumber('1e-21'))).toBe(true);
+    expect(toDisplayAmount(rawAmount, rate).eq(tinyAmount)).toBe(true);
+  });
+
   it('extractDisplaySpaceExchangeRates collects only non-null rates', () => {
     const symbols = {
       'BTC-PERP': { productId: UNSCALED_PID, exchangeRate: null },

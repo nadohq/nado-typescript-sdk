@@ -8,6 +8,15 @@ export type DisplaySpaceConversionResult<
   T extends BigNumber | null | undefined,
 > = T extends BigNumber ? BigNumber : T;
 
+// Shift before dividing so tiny values keep full precision past DECIMAL_PLACES
+function divWithPrecision(
+  numerator: BigNumber,
+  denominator: BigNumber,
+): BigNumber {
+  const shift = Math.max(0, (denominator.e ?? 0) - (numerator.e ?? 0));
+  return numerator.shiftedBy(shift).div(denominator).shiftedBy(-shift);
+}
+
 /**
  * Converts a raw engine price to display space (`rawPrice / exchangeRate`).
  * No-op when `exchangeRate` is undefined or `rawPrice` is nullish.
@@ -22,7 +31,7 @@ export function toDisplayPrice<T extends BigNumber | null | undefined>(
 ): DisplaySpaceConversionResult<T> {
   return (
     rawPrice != null && exchangeRate != null
-      ? rawPrice.div(exchangeRate)
+      ? divWithPrecision(rawPrice, exchangeRate)
       : rawPrice
   ) as DisplaySpaceConversionResult<T>;
 }
@@ -79,7 +88,7 @@ export function toRawAmount<T extends BigNumber | null | undefined>(
 ): DisplaySpaceConversionResult<T> {
   return (
     displayAmount != null && exchangeRate != null
-      ? displayAmount.div(exchangeRate)
+      ? divWithPrecision(displayAmount, exchangeRate)
       : displayAmount
   ) as DisplaySpaceConversionResult<T>;
 }
@@ -87,15 +96,6 @@ export function toRawAmount<T extends BigNumber | null | undefined>(
 // Rounding a repeating display increment (e.g. 1/3 -> 0.0333...) down to 6 sd
 // keeps the input step below the real tick without long decimals.
 const DISPLAY_INCREMENT_SD = 6;
-
-// Shift before dividing so tiny ticks keep full precision past DECIMAL_PLACES
-function divWithPrecision(
-  numerator: BigNumber,
-  denominator: BigNumber,
-): BigNumber {
-  const shift = Math.max(0, (denominator.e ?? 0) - (numerator.e ?? 0));
-  return numerator.shiftedBy(shift).div(denominator).shiftedBy(-shift);
-}
 
 /**
  * Converts a raw price increment to display space, rounding down to 6 significant
@@ -111,7 +111,7 @@ export function toDisplayPriceIncrement(
 ): BigNumber {
   if (!exchangeRate || exchangeRate.eq(1)) return rawIncrement;
 
-  const displayIncrement = divWithPrecision(rawIncrement, exchangeRate);
+  const displayIncrement = toDisplayPrice(rawIncrement, exchangeRate);
   return toRawPrice(displayIncrement, exchangeRate).eq(rawIncrement)
     ? displayIncrement
     : displayIncrement.sd(DISPLAY_INCREMENT_SD, BigNumber.ROUND_DOWN);
@@ -132,7 +132,7 @@ export function toDisplayAmountIncrement(
   if (!exchangeRate || exchangeRate.eq(1)) return rawIncrement;
 
   const displayIncrement = toDisplayAmount(rawIncrement, exchangeRate);
-  return divWithPrecision(displayIncrement, exchangeRate).eq(rawIncrement)
+  return toRawAmount(displayIncrement, exchangeRate).eq(rawIncrement)
     ? displayIncrement
     : displayIncrement.sd(DISPLAY_INCREMENT_SD, BigNumber.ROUND_DOWN);
 }
