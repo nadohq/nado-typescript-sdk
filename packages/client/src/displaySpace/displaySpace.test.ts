@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  EMPTY_ASK_PRICE,
+  EMPTY_BID_PRICE,
   EngineBboHistorySample,
   EngineMarketPrice,
   EngineOrder,
@@ -54,14 +56,12 @@ import {
   roundToIncrement,
   toBigNumber,
 } from '@nadohq/shared';
-import { TriggerOrderInfo } from '@nadohq/trigger-client';
-import BigNumber from 'bignumber.js';
 import {
-  EMPTY_ASK_PRICE,
-  EMPTY_BID_PRICE,
   TPSL_MAX_ORDER_SIZE_WITH_DECIMALS,
+  TriggerOrderInfo,
   isTpSlMaxOrderSize,
-} from './consts';
+} from '@nadohq/trigger-client';
+import BigNumber from 'bignumber.js';
 import {
   getRoundedIncrement,
   isValidDisplayPriceForIncrement,
@@ -221,19 +221,6 @@ describe('displaySpace conversions and helpers', () => {
     expect(toRawAmount(undefined, rate)).toBeUndefined();
   });
 
-  it('preserves precision for tiny prices and amounts past DECIMAL_PLACES', () => {
-    const rate = toBigNumber(1000);
-    const tinyPrice = toBigNumber('1e-18');
-    const displayPrice = toDisplayPrice(tinyPrice, rate);
-    expect(displayPrice.eq(toBigNumber('1e-21'))).toBe(true);
-    expect(toRawPrice(displayPrice, rate).eq(tinyPrice)).toBe(true);
-
-    const tinyAmount = toBigNumber('1e-18');
-    const rawAmount = toRawAmount(tinyAmount, rate);
-    expect(rawAmount.eq(toBigNumber('1e-21'))).toBe(true);
-    expect(toDisplayAmount(rawAmount, rate).eq(tinyAmount)).toBe(true);
-  });
-
   it('extractDisplaySpaceExchangeRates collects only non-null rates', () => {
     const symbols = {
       'BTC-PERP': { productId: UNSCALED_PID, exchangeRate: null },
@@ -319,28 +306,6 @@ describe('displaySpace conversions and helpers', () => {
         ),
       ).toBe(true);
     }
-
-    // Tiny raw increments must keep full precision past default DECIMAL_PLACES
-    expect(
-      toDisplayPriceIncrement(toBigNumber('1e-18'), toBigNumber(8)).eq(
-        toBigNumber('1.25e-19'),
-      ),
-    ).toBe(true);
-    expect(
-      toDisplayPriceIncrement(toBigNumber('1e-18'), toBigNumber(1000)).eq(
-        toBigNumber('1e-21'),
-      ),
-    ).toBe(true);
-    expect(
-      toDisplayPriceIncrement(toBigNumber('1e-18'), toBigNumber(3)).eq(
-        toBigNumber('3.33333e-19'),
-      ),
-    ).toBe(true);
-    expect(
-      toDisplayAmountIncrement(toBigNumber('1.25e-19'), toBigNumber(8)).eq(
-        toBigNumber('1e-18'),
-      ),
-    ).toBe(true);
   });
 
   it('display-to-raw rounding converges on raw increments', () => {

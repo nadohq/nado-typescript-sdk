@@ -8,15 +8,6 @@ export type DisplaySpaceConversionResult<
   T extends BigNumber | null | undefined,
 > = T extends BigNumber ? BigNumber : T;
 
-// Shift before dividing so tiny values keep full precision past DECIMAL_PLACES
-function divWithPrecision(
-  numerator: BigNumber,
-  denominator: BigNumber,
-): BigNumber {
-  const shift = Math.max(0, (denominator.e ?? 0) - (numerator.e ?? 0));
-  return numerator.shiftedBy(shift).div(denominator).shiftedBy(-shift);
-}
-
 /**
  * Converts a raw engine price to display space (`rawPrice / exchangeRate`).
  * No-op when `exchangeRate` is undefined or `rawPrice` is nullish.
@@ -31,7 +22,7 @@ export function toDisplayPrice<T extends BigNumber | null | undefined>(
 ): DisplaySpaceConversionResult<T> {
   return (
     rawPrice != null && exchangeRate != null
-      ? divWithPrecision(rawPrice, exchangeRate)
+      ? rawPrice.div(exchangeRate)
       : rawPrice
   ) as DisplaySpaceConversionResult<T>;
 }
@@ -88,7 +79,7 @@ export function toRawAmount<T extends BigNumber | null | undefined>(
 ): DisplaySpaceConversionResult<T> {
   return (
     displayAmount != null && exchangeRate != null
-      ? divWithPrecision(displayAmount, exchangeRate)
+      ? displayAmount.div(exchangeRate)
       : displayAmount
   ) as DisplaySpaceConversionResult<T>;
 }
