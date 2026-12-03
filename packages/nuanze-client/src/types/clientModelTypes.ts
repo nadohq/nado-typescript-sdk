@@ -388,6 +388,31 @@ export const NUANZE_POINTS_TIERS = [1, 2, 3, 4, 5] as const;
 export type NuanzePointsTier = (typeof NUANZE_POINTS_TIERS)[number];
 
 /**
+ * Every {@link NuanzeTradingStyle} the API can report. Values are the wire strings.
+ */
+export const NUANZE_TRADING_STYLES = [
+  'hft',
+  'scalper',
+  'day_trader',
+  'swing_trader',
+  'position_trader',
+  'vibe_trader',
+] as const;
+
+/**
+ * How a subaccount trades, judged by how long it held its perpetual positions over the last 90
+ * days. One closed position counts once, a long-to-short flip is a close plus a new position, and
+ * isolated positions count under their parent subaccount. A position still open counts by its age
+ * so far, except very recent or very small ones. A style needs more than half of the counted
+ * positions: `scalper` held under 1 hour, `day_trader` 1 to 48 hours, `swing_trader` 48 hours to
+ * 14 days, `position_trader` over 14 days. `hft` is a scalper with more than half held under 2
+ * minutes and at least 600 positions closed in the window. `vibe_trader` means no style reaches
+ * half. A subaccount with fewer than 5 counted positions, or with no close in the last 30 days and
+ * no open position, has no label.
+ */
+export type NuanzeTradingStyle = (typeof NUANZE_TRADING_STYLES)[number];
+
+/**
  * Every {@link NuanzeNotionalBucket} the API can report. Frozen USD ranges are small [10, 1000),
  * medium [1000, 10000), large [10000, 100000), and whale [100000, +infinity).
  */
@@ -814,6 +839,13 @@ export interface NuanzeFollowedLeaderboardItem {
    * has no points record for that epoch.
    */
   pointsTier: NuanzePointsTier | null;
+  /**
+   * Trading-style label of the subaccount, from how long it held its perpetual positions over the
+   * last 90 days. Not scoped to the requested timeframe. Null when no label applies: fewer than 5
+   * counted positions, or no close in the last 30 days and no open position. Recomputed about
+   * every six hours.
+   */
+  tradingStyle: NuanzeTradingStyle | null;
 }
 
 /**
@@ -861,6 +893,40 @@ export interface NuanzeSubaccountMostTradedMarket {
 }
 
 /**
+ * One hold-time bucket behind a trading-style label.
+ */
+export interface NuanzeTradingStyleHoldTimeBucket {
+  /** Inclusive lower bound of the hold time, in seconds. */
+  minSeconds: number;
+  /** Exclusive upper bound of the hold time, in seconds. Null for the last, open-ended bucket. */
+  maxSeconds: number | null;
+  /** Counted positions whose hold time falls in the bucket. */
+  positions: number;
+}
+
+/**
+ * The counts behind a subaccount's {@link NuanzeTradingStyle} label, from
+ * `GET /subaccounts/{subaccountHex}`.
+ */
+export interface NuanzeTradingStyleBreakdown {
+  /** Length in days of the window the closed positions are counted over. */
+  windowDays: number;
+  /**
+   * Positions closed in the window plus the open positions that count. The base of every style's
+   * share, and the sum of `holdTimeBuckets[].positions`.
+   */
+  positionsCounted: number;
+  /**
+   * Counted positions by hold time, shortest bucket first. The buckets are contiguous and the last
+   * one is open-ended. Their bounds are the ones the styles in {@link NuanzeTradingStyle} are
+   * defined by.
+   */
+  holdTimeBuckets: NuanzeTradingStyleHoldTimeBucket[];
+  /** End of the window the counts cover, as a UTC ISO 8601 string. Advances about every six hours. */
+  asOf: string;
+}
+
+/**
  * Public subaccount row from `GET /leaderboard/subaccounts`.
  */
 export interface NuanzeSubaccountLeaderboardItem {
@@ -898,9 +964,10 @@ export interface NuanzeSubaccountLeaderboardItem {
   globalRank: number | null;
   /**
    * Position among the subaccounts that pass the request's `includePrivate`, `includeUntraded`,
-   * and `includeUnclaimed` filters, in collection order (`1` = highest), counted across cursor
-   * pages rather than within one. Set on every collection row; on a `viewer` or position item it
-   * equals the enclosing `filteredRank`, so it is null when the filters exclude that subaccount.
+   * `includeUnclaimed`, and `tradingStyle` filters, in collection order (`1` = highest), counted
+   * across cursor pages rather than within one. Set on every collection row; on a `viewer` or
+   * position item it equals the enclosing `filteredRank`, so it is null when the filters exclude
+   * that subaccount.
    */
   filteredRank: number | null;
   /**
@@ -915,6 +982,13 @@ export interface NuanzeSubaccountLeaderboardItem {
    * has no points record for that epoch.
    */
   pointsTier: NuanzePointsTier | null;
+  /**
+   * Trading-style label of the subaccount, from how long it held its perpetual positions over the
+   * last 90 days. Not scoped to the requested timeframe. Null when no label applies: fewer than 5
+   * counted positions, or no close in the last 30 days and no open position. Recomputed about
+   * every six hours.
+   */
+  tradingStyle: NuanzeTradingStyle | null;
 }
 
 /**
@@ -1112,10 +1186,19 @@ export interface NuanzeMarketPosition {
    * market and margin mode. Null while Nuanze is resolving it: for about a minute after the
    * position first appears and again after each change to it (a fill, a liquidation, a
    * settlement). When null, query `getPositions` with `open: true` and no `startCursor` instead.
+   * Not the `@nadohq/mobile-client` lifecycle UUID: `MobileClient` position reads such as
+   * `getPositionHistory` reject it as an invalid request.
    */
   positionId: string | null;
   /** ISO time the position was opened. Null exactly when `positionId` is null. */
   openedAt: string | null;
+  /**
+   * Trading-style label of the leg's parent subaccount, from how long it held its perpetual
+   * positions over the last 90 days. The same on every leg of one subaccount. Null when no label
+   * applies: fewer than 5 counted positions, or no close in the last 30 days and no open position.
+   * Recomputed about every six hours.
+   */
+  tradingStyle: NuanzeTradingStyle | null;
 }
 
 /**

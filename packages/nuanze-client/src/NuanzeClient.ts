@@ -274,6 +274,10 @@ export class NuanzeClient {
    * subaccount's `filteredRank` plus full item as `viewer` without altering pagination: `viewer`
    * is null when `viewAs` is omitted or has no source row, and a filter-excluded row keeps its
    * item with `filteredRank` null.
+   * Pass `tradingStyle` to keep only subaccounts carrying that trading-style label: `totalCount`
+   * and every `filteredRank` then count within the label, and the cursor is bound to it. Every
+   * item carries its own `tradingStyle`, which covers the label's 90-day window whatever the
+   * `timeframe`.
    *
    * @throws {NuanzeServerFailureError} With `BAD_REQUEST`, `INVALID_CURSOR`,
    * `CURSOR_FILTER_MISMATCH`, or `INVALID_SUBACCOUNT` when filters, the cursor, or `viewAs`
@@ -293,9 +297,9 @@ export class NuanzeClient {
   /**
    * Gets one subaccount's leaderboard position by explicit bytes32 subaccount hex
    * (the SDK `subaccountToHex` form). `item.globalRank` reflects the subaccount's true position
-   * across the full leaderboard, independent of the `includePrivate`, `includeUntraded`, and
-   * `includeUnclaimed` filters, while `filteredRank` uses the request's active filters: an
-   * absent source row yields `filteredRank` null with `item` null, an existing but
+   * across the full leaderboard, independent of the `includePrivate`, `includeUntraded`,
+   * `includeUnclaimed`, and `tradingStyle` filters, while `filteredRank` uses the request's active
+   * filters: an absent source row yields `filteredRank` null with `item` null, an existing but
    * filter-excluded row keeps its full item with `filteredRank` null, and an included row
    * carries both ranks. For an inline lookup scoped to a ranked page,
    * `getSubaccountLeaderboard` accepts `viewAs` instead.
@@ -322,7 +326,9 @@ export class NuanzeClient {
    * window, point-in-time long/short bias from current open perp legs, and the most-traded
    * market. Best/worst trade, leverage, bias percentages, and most-traded market are null
    * when the subaccount has no closes, isolated margin, open positions, or activity rows
-   * respectively.
+   * respectively. `tradingStyle` is the subaccount's trading-style label and
+   * `tradingStyleBreakdown` the hold-time counts behind it; neither follows `timeframe`, both
+   * always cover the label's own 90-day window and are recomputed about every six hours.
    *
    * @throws {NuanzeServerFailureError} With `BAD_REQUEST` when the timeframe is invalid,
    * `INVALID_SUBACCOUNT` when the subaccount hex is malformed, or `WALLET_NOT_FOUND` when
@@ -431,7 +437,10 @@ export class NuanzeClient {
   /**
    * Gets replica-backed wallet analytics. Without `subaccountName`, latest cumulative values are
    * selected per known subaccount and then summed. The response is a snapshot and does not claim
-   * live health, withdrawable collateral, open-order, or signer state.
+   * live health, withdrawable collateral, open-order, or signer state. `wins`, `losses`, and
+   * `winRate` are lifetime; `windowWins`, `windowLosses`, and `windowWinRate` cover `pnlWindow`
+   * with the day bounds the leaderboards use, so they agree with the leaderboard row for the same
+   * timeframe.
    *
    * @throws {NuanzeServerFailureError} With `INVALID_ADDRESS` or `BAD_REQUEST` on invalid input,
    * and `WALLET_NOT_FOUND` when the address has no wallet data.
@@ -656,7 +665,8 @@ export class NuanzeClient {
    * them unchanged while paginating. Wallet addresses, nullable synced usernames, display names,
    * and avatar URLs, and signed exact base amounts are returned.
    * Isolated positions include effective leverage computed by Nuanze; cross positions return
-   * null leverage.
+   * null leverage. `tradingStyle` is the trading-style label of the leg's parent subaccount, null
+   * when it has none.
    *
    * @throws {NuanzeServerFailureError} With `AMBIGUOUS_MARKET`, `INVALID_CURSOR`,
    * `CURSOR_FILTER_MISMATCH`, or `BAD_REQUEST` on invalid input, and `MARKET_NOT_FOUND` when the
@@ -685,7 +695,8 @@ export class NuanzeClient {
    * public. Each row includes market identity, nullable synced username, display name, and avatar
    * URL, and its source snapshot timestamp.
    * Isolated positions include effective leverage computed by Nuanze; cross positions return
-   * null leverage.
+   * null leverage. `tradingStyle` is the trading-style label of the leg's parent subaccount, null
+   * when it has none.
    *
    * @throws {NuanzeServerFailureError} With `INVALID_CURSOR`, `CURSOR_FILTER_MISMATCH`, or
    * `BAD_REQUEST` when the query or cursor is invalid.

@@ -9,6 +9,8 @@ import type {
   NuanzePnlWindow,
   NuanzeSeriesMetric,
   NuanzeSourceInterval,
+  NuanzeTradingStyle,
+  NuanzeTradingStyleBreakdown,
 } from './clientModelTypes';
 import { NuanzeNewsStory } from './clientModelTypes';
 import { NuanzeErrorCode } from './nuanzeErrorCodes';
@@ -129,7 +131,8 @@ export interface NuanzeServerSubaccountLeaderboardPositionResponse {
 }
 
 /**
- * `GET /subaccounts/{subaccountHex}` response as returned on the wire.
+ * `GET /subaccounts/{subaccountHex}` response as returned on the wire. The trading-style
+ * breakdown has no decimals, so it is the client shape.
  */
 export interface NuanzeServerSubaccountStatsResponse {
   subaccountHex: string;
@@ -155,6 +158,8 @@ export interface NuanzeServerSubaccountStatsResponse {
   worstTrade: NuanzeServerSubaccountCloseTrade | null;
   longShortBias: NuanzeServerSubaccountLongShortBias;
   mostTradedMarket: NuanzeServerSubaccountMostTradedMarket | null;
+  tradingStyle: NuanzeTradingStyle | null;
+  tradingStyleBreakdown: NuanzeTradingStyleBreakdown | null;
   asOf: string;
 }
 
@@ -222,6 +227,9 @@ export interface NuanzeServerWalletSummaryResponse {
   wins: number;
   losses: number;
   winRate: string | null;
+  windowWins: number;
+  windowLosses: number;
+  windowWinRate: string | null;
   snapshotAt: string;
   coverage: NuanzeCoverage;
   asOf: string;

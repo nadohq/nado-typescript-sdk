@@ -3,12 +3,14 @@ import {
   NUANZE_MIN_POSITION_USDS,
   NUANZE_OPEN_POSITION_SORT_DIRECTIONS,
   NUANZE_POSITION_SIDES,
+  NUANZE_TRADING_STYLES,
   NuanzeMarketPosition,
   NuanzeMarketVenue,
   NuanzeOpenPosition,
   NuanzeOpenPositionSortDirection,
   NuanzeServerFailureError,
 } from '@nadohq/nuanze-client';
+import { subaccountToHex } from '@nadohq/shared';
 import BigNumber from 'bignumber.js';
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
@@ -358,6 +360,50 @@ void describe(
       }
     });
 
+    void test('labels open positions with the trading style of their subaccount', async (context) => {
+      const response = await ctx.nuanze.getOpenPositions({ limit: 50 });
+      const crossLegs = response.positions.filter(
+        (position) => position.marginKind === 'cross',
+      );
+
+      // Every leg of one subaccount carries the same label.
+      const styleBySubaccount = new Map<string, string | null>();
+      for (const position of crossLegs) {
+        const key = `${position.subaccountOwner}:${position.subaccountName}`;
+        if (styleBySubaccount.has(key)) {
+          assert.equal(
+            position.tradingStyle,
+            styleBySubaccount.get(key),
+            `legs of ${key} should share one tradingStyle`,
+          );
+        }
+        styleBySubaccount.set(key, position.tradingStyle);
+      }
+
+      const labelled = crossLegs.find(
+        (position) => position.tradingStyle !== null,
+      );
+      if (!labelled) {
+        context.skip('no open position on the first page carries a label');
+        return;
+      }
+      const stats = await ctx.nuanze.getSubaccountStats({
+        subaccountHex: subaccountToHex({
+          subaccountOwner: labelled.subaccountOwner,
+          subaccountName: labelled.subaccountName,
+        }),
+      });
+      debugPrint('Open position trading style', {
+        position: labelled.tradingStyle,
+        subaccount: stats.tradingStyle,
+      });
+      assert.equal(
+        labelled.tradingStyle,
+        stats.tradingStyle,
+        'the leg should carry its subaccount trading style',
+      );
+    });
+
     void test('lists global open positions by absolute notional, descending by default', async () => {
       const response = await ctx.nuanze.getOpenPositions({
         limit: 20,
@@ -585,6 +631,21 @@ function assertMarketPositionShape(
   assertPositionIdentity(position, label);
   assertPositionLeverage(position, label);
   assertPositionOpenId(position, label);
+  assertPositionTradingStyle(position, label);
+}
+
+/** `tradingStyle` is the parent subaccount's label, or null when it has none. */
+function assertPositionTradingStyle(
+  position: NuanzeMarketPosition | NuanzeOpenPosition,
+  label: string,
+): void {
+  if (position.tradingStyle !== null) {
+    assertEnumMember(
+      position.tradingStyle,
+      NUANZE_TRADING_STYLES,
+      `${label}.tradingStyle`,
+    );
+  }
 }
 
 /**
@@ -668,6 +729,7 @@ function assertOpenPositionShape(
   assertPositionIdentity(position, label);
   assertPositionLeverage(position, label);
   assertPositionOpenId(position, label);
+  assertPositionTradingStyle(position, label);
   assert.ok(
     Number.isSafeInteger(position.productId) && position.productId >= 0,
     `${label}.productId`,

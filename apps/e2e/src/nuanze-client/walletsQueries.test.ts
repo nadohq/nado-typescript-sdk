@@ -1,4 +1,5 @@
 import {
+  GetNuanzeWalletSummaryResponse,
   NUANZE_COVERAGES,
   NUANZE_MARKET_VENUES,
   NUANZE_PNL_WINDOWS,
@@ -24,6 +25,8 @@ import { RunContext } from '../utils/types';
 
 /** UTC ISO 8601 with a required `Z`, as the Nuanze contract specifies. */
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+/** The API rounds win rates to 8 decimal places. */
+const WIN_RATE_TOLERANCE = 1e-6;
 
 void describe(
   '[nuanze-client]: wallets',
@@ -67,6 +70,33 @@ void describe(
         'subaccountCount should be >= 1',
       );
       assert.match(response.snapshotAt, ISO_UTC, 'snapshotAt');
+      assertWindowWinRateShape(response, 'summary');
+    });
+
+    void test('returns window win counts next to the lifetime ones', async () => {
+      const [week, lifetime] = await Promise.all([
+        ctx.nuanze.getWalletSummary({ address, pnlWindow: '7d' }),
+        ctx.nuanze.getWalletSummary({ address, pnlWindow: 'all' }),
+      ]);
+      debugPrint('Wallet summary window win rate', {
+        windowWins: week.windowWins,
+        windowLosses: week.windowLosses,
+        windowWinRate: week.windowWinRate,
+      });
+
+      assert.equal(week.pnlWindow, '7d');
+      assert.equal(lifetime.pnlWindow, 'all');
+      assertWindowWinRateShape(week, '7d');
+      assertWindowWinRateShape(lifetime, 'all');
+
+      // Over the whole history the window figures are the lifetime ones.
+      assert.equal(lifetime.windowWins, lifetime.wins, 'all.windowWins');
+      assert.equal(lifetime.windowLosses, lifetime.losses, 'all.windowLosses');
+      assert.equal(
+        lifetime.windowWinRate?.toFixed() ?? null,
+        lifetime.winRate?.toFixed() ?? null,
+        'all.windowWinRate',
+      );
     });
 
     void test('lists wallet position snapshots', async () => {
@@ -159,6 +189,43 @@ void describe(
     });
   },
 );
+
+/**
+ * Window win counts never exceed the lifetime ones, and `windowWinRate` is their ratio, null
+ * exactly when the window holds no decided close.
+ */
+function assertWindowWinRateShape(
+  response: GetNuanzeWalletSummaryResponse,
+  label: string,
+): void {
+  assertNonNegativeInteger(response.wins, `${label}.wins`);
+  assertNonNegativeInteger(response.losses, `${label}.losses`);
+  assertNonNegativeInteger(response.windowWins, `${label}.windowWins`);
+  assertNonNegativeInteger(response.windowLosses, `${label}.windowLosses`);
+  assert.ok(
+    response.windowWins <= response.wins,
+    `${label}.windowWins should not exceed wins`,
+  );
+  assert.ok(
+    response.windowLosses <= response.losses,
+    `${label}.windowLosses should not exceed losses`,
+  );
+
+  const decided = response.windowWins + response.windowLosses;
+  if (decided === 0) {
+    assert.equal(response.windowWinRate, null, `${label}.windowWinRate`);
+    return;
+  }
+  assert.ok(response.windowWinRate !== null, `${label}.windowWinRate`);
+  assertBigNumberFinite(response.windowWinRate, `${label}.windowWinRate`);
+  assert.ok(
+    response.windowWinRate
+      .minus(response.windowWins / decided)
+      .abs()
+      .lte(WIN_RATE_TOLERANCE),
+    `${label}.windowWinRate should be windowWins over the decided closes`,
+  );
+}
 
 function assertWalletPositionShape(
   position: NuanzeWalletPosition,
