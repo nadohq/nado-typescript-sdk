@@ -125,6 +125,89 @@ describe('roundToIncrement', () => {
         BigNumber.ROUND_HALF_UP,
       ).toFixed(),
     ).toBe('-3');
+    expect(
+      roundToIncrement(
+        toBigNumber('2.5'),
+        1,
+        BigNumber.ROUND_HALF_CEIL,
+      ).toFixed(),
+    ).toBe('3');
+    expect(
+      roundToIncrement(
+        toBigNumber('-2.5'),
+        1,
+        BigNumber.ROUND_HALF_CEIL,
+      ).toFixed(),
+    ).toBe('-2');
+    expect(
+      roundToIncrement(
+        toBigNumber('2.4'),
+        1,
+        BigNumber.ROUND_HALF_CEIL,
+      ).toFixed(),
+    ).toBe('2');
+    expect(
+      roundToIncrement(
+        toBigNumber('-2.6'),
+        1,
+        BigNumber.ROUND_HALF_CEIL,
+      ).toFixed(),
+    ).toBe('-3');
+    expect(
+      roundToIncrement(
+        toBigNumber('-10.025'),
+        toBigNumber('0.05'),
+        BigNumber.ROUND_HALF_CEIL,
+      ).toFixed(),
+    ).toBe('-10');
+    expect(
+      roundToIncrement(
+        toBigNumber('2.5'),
+        1,
+        BigNumber.ROUND_HALF_FLOOR,
+      ).toFixed(),
+    ).toBe('2');
+    expect(
+      roundToIncrement(
+        toBigNumber('-2.5'),
+        1,
+        BigNumber.ROUND_HALF_FLOOR,
+      ).toFixed(),
+    ).toBe('-3');
+    expect(
+      roundToIncrement(
+        toBigNumber('2.6'),
+        1,
+        BigNumber.ROUND_HALF_FLOOR,
+      ).toFixed(),
+    ).toBe('3');
+    expect(
+      roundToIncrement(
+        toBigNumber('-2.4'),
+        1,
+        BigNumber.ROUND_HALF_FLOOR,
+      ).toFixed(),
+    ).toBe('-2');
+    expect(
+      roundToIncrement(
+        toBigNumber('10.025'),
+        toBigNumber('0.05'),
+        BigNumber.ROUND_HALF_FLOOR,
+      ).toFixed(),
+    ).toBe('10');
+  });
+
+  it('defaults to ROUND_HALF_UP independent of global BigNumber config', () => {
+    const prevMode = BigNumber.config().ROUNDING_MODE;
+    try {
+      BigNumber.config({ ROUNDING_MODE: BigNumber.ROUND_DOWN });
+      expect(roundToIncrement(toBigNumber('2.5'), 1).toFixed()).toBe('3');
+      expect(roundToIncrement(toBigNumber('-2.5'), 1).toFixed()).toBe('-3');
+      BigNumber.config({ ROUNDING_MODE: BigNumber.ROUND_HALF_FLOOR });
+      expect(roundToIncrement(toBigNumber('2.5'), 1).toFixed()).toBe('3');
+    } finally {
+      BigNumber.config({ ROUNDING_MODE: prevMode });
+    }
   });
 
   it('preserves number inputs as numbers', () => {
