@@ -1,4 +1,6 @@
 import {
+  EMPTY_ASK_PRICE,
+  EMPTY_BID_PRICE,
   EngineMarketPrice,
   EngineOrder,
   EnginePriceTickLiquidity,
@@ -16,7 +18,7 @@ import {
   SpotBalanceWithProduct,
   toBigNumber,
 } from '@nadohq/shared';
-import { EMPTY_ASK_PRICE, EMPTY_BID_PRICE, isTpSlMaxOrderSize } from './consts';
+import { isTpSlMaxOrderSize } from '@nadohq/trigger-client';
 import { toDisplayAmount, toDisplayPrice } from './conversions';
 import {
   getDisplaySpaceExchangeRate,

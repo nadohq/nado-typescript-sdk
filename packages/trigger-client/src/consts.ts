@@ -1,15 +1,5 @@
-import { BigNumbers, removeDecimals, toBigNumber } from '@nadohq/shared';
+import { removeDecimals, toBigNumber } from '@nadohq/shared';
 import BigNumber from 'bignumber.js';
-
-/**
- * Engine placeholder bid price for an empty bid side of the orderbook.
- */
-export const EMPTY_BID_PRICE = BigNumbers.ZERO;
-
-/**
- * Engine placeholder ask price for an empty ask side of the orderbook.
- */
-export const EMPTY_ASK_PRICE = removeDecimals(BigNumbers.MAX_I128);
 
 /**
  * Dimensionless marker size (x18) used for "close entire position" TP/SL orders.

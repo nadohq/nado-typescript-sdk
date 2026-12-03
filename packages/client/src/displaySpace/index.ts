@@ -1,4 +1,3 @@
-export * from './consts';
 export * from './conversions';
 export * from './createDisplaySpaceConversions';
 export * from './engine';

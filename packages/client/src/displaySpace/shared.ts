@@ -1,7 +1,7 @@
 import { GetIndexerV2SymbolsResponse } from '@nadohq/indexer-client';
 import { Market, ProductEngineType, removeDecimals } from '@nadohq/shared';
+import { isTpSlMaxOrderSize } from '@nadohq/trigger-client';
 import BigNumber from 'bignumber.js';
-import { isTpSlMaxOrderSize } from './consts';
 import {
   toDisplayAmount,
   toDisplayAmountIncrement,
