@@ -316,7 +316,8 @@ void describe(
       assertArrayElements(events, assertIndexerEventShape, 'deleverageEvents');
 
       for (const event of events) {
-        if ('deleverage' in event.tx) {
+        // tx is the execute_slow_mode string for slow mode transactions
+        if (typeof event.tx !== 'string' && 'deleverage' in event.tx) {
           const tx = event.tx.deleverage;
           assertHexString(tx.subaccount, 'deleverageTx.subaccount');
           assertHexString(tx.counterparty, 'deleverageTx.counterparty');
