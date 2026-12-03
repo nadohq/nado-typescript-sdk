@@ -289,6 +289,28 @@ describe('displaySpace conversions and helpers', () => {
         ),
       ).toBe(true);
     }
+
+    // Tiny raw increments must keep full precision past default DECIMAL_PLACES
+    expect(
+      toDisplayPriceIncrement(toBigNumber('1e-18'), toBigNumber(8)).eq(
+        toBigNumber('1.25e-19'),
+      ),
+    ).toBe(true);
+    expect(
+      toDisplayPriceIncrement(toBigNumber('1e-18'), toBigNumber(1000)).eq(
+        toBigNumber('1e-21'),
+      ),
+    ).toBe(true);
+    expect(
+      toDisplayPriceIncrement(toBigNumber('1e-18'), toBigNumber(3)).eq(
+        toBigNumber('3.33333e-19'),
+      ),
+    ).toBe(true);
+    expect(
+      toDisplayAmountIncrement(toBigNumber('1.25e-19'), toBigNumber(8)).eq(
+        toBigNumber('1e-18'),
+      ),
+    ).toBe(true);
   });
 
   it('display-to-raw rounding converges on raw increments', () => {

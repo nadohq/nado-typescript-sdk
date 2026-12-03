@@ -88,6 +88,15 @@ export function toRawAmount<T extends BigNumber | null | undefined>(
 // keeps the input step below the real tick without long decimals.
 const DISPLAY_INCREMENT_SD = 6;
 
+// Shift before dividing so tiny ticks keep full precision past DECIMAL_PLACES
+function divWithPrecision(
+  numerator: BigNumber,
+  denominator: BigNumber,
+): BigNumber {
+  const shift = Math.max(0, (denominator.e ?? 0) - (numerator.e ?? 0));
+  return numerator.shiftedBy(shift).div(denominator).shiftedBy(-shift);
+}
+
 /**
  * Converts a raw price increment to display space, rounding down to 6 significant
  * digits only when the scaled increment is non-terminating.
@@ -102,7 +111,7 @@ export function toDisplayPriceIncrement(
 ): BigNumber {
   if (!exchangeRate || exchangeRate.eq(1)) return rawIncrement;
 
-  const displayIncrement = toDisplayPrice(rawIncrement, exchangeRate);
+  const displayIncrement = divWithPrecision(rawIncrement, exchangeRate);
   return toRawPrice(displayIncrement, exchangeRate).eq(rawIncrement)
     ? displayIncrement
     : displayIncrement.sd(DISPLAY_INCREMENT_SD, BigNumber.ROUND_DOWN);
@@ -123,7 +132,7 @@ export function toDisplayAmountIncrement(
   if (!exchangeRate || exchangeRate.eq(1)) return rawIncrement;
 
   const displayIncrement = toDisplayAmount(rawIncrement, exchangeRate);
-  return toRawAmount(displayIncrement, exchangeRate).eq(rawIncrement)
+  return divWithPrecision(displayIncrement, exchangeRate).eq(rawIncrement)
     ? displayIncrement
     : displayIncrement.sd(DISPLAY_INCREMENT_SD, BigNumber.ROUND_DOWN);
 }
