@@ -6,15 +6,29 @@ import {
   EngineMarketPrice,
   EngineOrder,
   EnginePriceTickLiquidity,
+  EngineServerSubscriptionAllBboEvent,
+  EngineServerSubscriptionBestBidOfferEvent,
+  EngineServerSubscriptionBookDepthEvent,
+  EngineServerSubscriptionFillEvent,
+  EngineServerSubscriptionFundingPaymentEvent,
+  EngineServerSubscriptionFundingRateEvent,
   EngineServerSubscriptionLatestCandlestickEvent,
+  EngineServerSubscriptionLiquidationEvent,
+  EngineServerSubscriptionOrderUpdateEvent,
+  EngineServerSubscriptionPositionChangeEvent,
   EngineServerSubscriptionTradeEvent,
+  EngineSymbol,
   GetEngineMarketLiquidityResponse,
   GetEngineSubaccountSummaryResponse,
+  NlpPool,
   SubaccountIsolatedPosition,
 } from '@nadohq/engine-client';
 import {
   Candlestick,
   GetIndexerV2SymbolsResponse,
+  IndexerCollateralEvent,
+  IndexerEvent,
+  IndexerEventSpotStateSnapshot,
   IndexerLiquidationEvent,
   IndexerMatchEvent,
   IndexerOraclePrice,
@@ -24,6 +38,7 @@ import {
   IndexerProductPayment,
   IndexerSettlementEvent,
   IndexerSubaccountSnapshot,
+  IndexerV2Symbol,
 } from '@nadohq/indexer-client';
 import {
   MobileFeedTrade,
@@ -41,8 +56,12 @@ import {
   MobileSocialFeedTradeRow,
 } from '@nadohq/mobile-client';
 import {
+  NuanzeCollateralFlow,
+  NuanzeMarket,
   NuanzeMarketPosition,
+  NuanzeMarketTrade,
   NuanzeOpenPosition,
+  NuanzeWalletPosition,
 } from '@nadohq/nuanze-client';
 import {
   BigNumbers,
@@ -78,17 +97,32 @@ import {
   createDisplaySpaceConversions,
 } from './createDisplaySpaceConversions';
 import {
+  mapEngineDynamicFeeQuoteToDisplay,
   mapEngineMarketLiquidityToDisplay,
   mapEngineMarketPriceToDisplay,
+  mapEngineMaxWithdrawableToDisplay,
+  mapEngineNlpPoolToDisplay,
   mapEngineOrderToDisplay,
   mapEnginePriceTickLiquidityToDisplay,
+  mapEngineServerSubscriptionAllBboEventToDisplay,
+  mapEngineServerSubscriptionBestBidOfferEventToDisplay,
+  mapEngineServerSubscriptionBookDepthEventToDisplay,
+  mapEngineServerSubscriptionEventToDisplay,
+  mapEngineServerSubscriptionFillEventToDisplay,
+  mapEngineServerSubscriptionFundingPaymentEventToDisplay,
   mapEngineServerSubscriptionLatestCandlestickEventToDisplay,
+  mapEngineServerSubscriptionLiquidationEventToDisplay,
+  mapEngineServerSubscriptionOrderUpdateEventToDisplay,
+  mapEngineServerSubscriptionPositionChangeEventToDisplay,
   mapEngineServerSubscriptionTradeEventToDisplay,
   mapEngineSubaccountSummaryToDisplay,
+  mapEngineSymbolToDisplay,
   mapSubaccountIsolatedPositionToDisplay,
 } from './engine';
 import {
   mapIndexerCandlestickToDisplay,
+  mapIndexerCollateralEventToDisplay,
+  mapIndexerEventToDisplay,
   mapIndexerLiquidationEventToDisplay,
   mapIndexerMatchEventToDisplay,
   mapIndexerOraclePriceToDisplay,
@@ -99,6 +133,8 @@ import {
   mapIndexerSettlementEventToDisplay,
   mapIndexerSpotInterestPaymentToDisplay,
   mapIndexerSubaccountSnapshotToDisplay,
+  mapIndexerV2SymbolToDisplay,
+  mapIndexerV2TickerToDisplay,
 } from './indexer';
 import {
   mapMobileFeedTradeToDisplay,
@@ -116,8 +152,13 @@ import {
   mapMobileSocialFeedTradeRowToDisplay,
 } from './mobile';
 import {
+  mapNuanzeCandleToDisplay,
+  mapNuanzeCollateralFlowToDisplay,
   mapNuanzeMarketPositionToDisplay,
+  mapNuanzeMarketToDisplay,
   mapNuanzeOpenPositionToDisplay,
+  mapNuanzeTradeToDisplay,
+  mapNuanzeWalletPositionToDisplay,
 } from './nuanze';
 import {
   WithDisplaySpaceExchangeRates,
@@ -1850,5 +1891,510 @@ describe('nuanze display-space mappers', () => {
         UNSCALED_PID,
       ),
     ).toBe(rawMarketPosition);
+  });
+
+  it('maps Nuanze markets, wallet positions, trades, candles, and collateral flows', () => {
+    const rawMarket = {
+      productId: PID,
+      symbol: 'wQQQx',
+      ticker: 'QQQ',
+      venue: 'spot',
+      tradingStatus: 'live',
+      priceIncrement: toBigNumber('0.08'),
+      sizeIncrement: addDecimals('0.01'),
+      minSize: addDecimals('5'),
+      latest: {
+        midPrice: toBigNumber(800),
+        bidPrice: toBigNumber(792),
+        askPrice: toBigNumber(808),
+        volume24h: toBigNumber(50000),
+        openInterest: toBigNumber(100000),
+        priceChange24hPct: toBigNumber('1.5'),
+        updatedAt: '2026-12-03T00:00:00Z',
+      },
+      skew: null,
+      skewUpdatedAt: null,
+      marketValue: null,
+      updatedAt: '2026-12-03T00:00:00Z',
+    } as NuanzeMarket;
+
+    const mappedMarket = mapNuanzeMarketToDisplay(rawMarket, markets);
+    expect(mappedMarket.priceIncrement.toFixed()).toBe('0.01');
+    expect(mappedMarket.sizeIncrement.eq(addDecimals('0.08'))).toBe(true);
+    expect(mappedMarket.rawPriceIncrement.toFixed()).toBe('0.08');
+    expect(mappedMarket.rawSizeIncrement.eq(addDecimals('0.01'))).toBe(true);
+    expect(mappedMarket.minSize.eq(addDecimals('5'))).toBe(true);
+    expect(mappedMarket.latest?.midPrice?.toFixed()).toBe('100');
+    expect(mappedMarket.latest?.bidPrice?.toFixed()).toBe('99');
+    expect(mappedMarket.latest?.askPrice?.toFixed()).toBe('101');
+    expect(mappedMarket.latest?.volume24h?.toFixed()).toBe('50000');
+    expect(mappedMarket.latest?.openInterest?.toFixed()).toBe('100000');
+
+    const mappedWalletPos = mapNuanzeWalletPositionToDisplay(
+      {
+        productId: PID,
+        amount: toBigNumber(2),
+        oraclePrice: toBigNumber(800),
+        notional: toBigNumber(1600),
+        unrealizedPnl: toBigNumber(50),
+      } as unknown as NuanzeWalletPosition,
+      markets,
+    );
+    expect(mappedWalletPos.amount.toFixed()).toBe('16');
+    expect(mappedWalletPos.oraclePrice.toFixed()).toBe('100');
+    expect(mappedWalletPos.notional.toFixed()).toBe('1600');
+    expect(mappedWalletPos.unrealizedPnl.toFixed()).toBe('50');
+
+    const mappedTrade = mapNuanzeTradeToDisplay(
+      {
+        productId: PID,
+        price: toBigNumber(800),
+        amount: toBigNumber('0.5'),
+        notional: toBigNumber(400),
+      } as unknown as NuanzeMarketTrade,
+      markets,
+    );
+    expect(mappedTrade.price.toFixed()).toBe('100');
+    expect(mappedTrade.amount.toFixed()).toBe('4');
+    expect(mappedTrade.notional.toFixed()).toBe('400');
+
+    const mappedCandle = mapNuanzeCandleToDisplay(
+      {
+        openTime: '2026-12-03T00:00:00Z',
+        open: toBigNumber(800),
+        high: toBigNumber(880),
+        low: toBigNumber(720),
+        close: toBigNumber(840),
+        volume: addDecimals('3'),
+        complete: true,
+      },
+      markets,
+      PID,
+    );
+    expect(mappedCandle.open.toFixed()).toBe('100');
+    expect(mappedCandle.high.toFixed()).toBe('110');
+    expect(mappedCandle.low.toFixed()).toBe('90');
+    expect(mappedCandle.close.toFixed()).toBe('105');
+    expect(mappedCandle.volume.eq(addDecimals('24'))).toBe(true);
+
+    const mappedFlow = mapNuanzeCollateralFlowToDisplay(
+      {
+        productId: PID,
+        assetAmount: toBigNumber(2),
+        oraclePrice: toBigNumber(800),
+        usdValue: toBigNumber(1600),
+      } as unknown as NuanzeCollateralFlow,
+      markets,
+    );
+    expect(mappedFlow.assetAmount.toFixed()).toBe('16');
+    expect(mappedFlow.oraclePrice?.toFixed()).toBe('100');
+    expect(mappedFlow.usdValue?.toFixed()).toBe('1600');
+  });
+});
+
+describe('additional engine WS, engine REST, and indexer display-space mappers', () => {
+  const markets = marketsWithRate(8);
+
+  it('maps all remaining engine WebSocket subscription events and dispatches via union mapper', () => {
+    const bboEvent: EngineServerSubscriptionBestBidOfferEvent = {
+      type: 'best_bid_offer',
+      product_id: PID,
+      timestamp: '1000',
+      bid_price: addDecimals('800').toFixed(),
+      bid_qty: addDecimals('2').toFixed(),
+      ask_price: BigNumbers.MAX_I128.toFixed(),
+      ask_qty: addDecimals('3').toFixed(),
+    };
+    const mappedBbo = mapEngineServerSubscriptionBestBidOfferEventToDisplay(
+      bboEvent,
+      markets,
+    );
+    expect(mappedBbo.bid_price).toBe(addDecimals('100').toFixed());
+    expect(mappedBbo.ask_price).toBe(BigNumbers.MAX_I128.toFixed());
+    expect(mappedBbo.bid_qty).toBe(addDecimals('16').toFixed());
+    expect(mappedBbo.ask_qty).toBe(addDecimals('24').toFixed());
+
+    const depthEvent: EngineServerSubscriptionBookDepthEvent = {
+      type: 'book_depth',
+      product_id: PID,
+      last_max_timestamp: '1',
+      min_timestamp: '1',
+      max_timestamp: '2',
+      bids: [[addDecimals('800').toFixed(), addDecimals('2').toFixed()]],
+      asks: [[addDecimals('808').toFixed(), addDecimals('3').toFixed()]],
+    };
+    const mappedDepth = mapEngineServerSubscriptionBookDepthEventToDisplay(
+      depthEvent,
+      markets,
+    );
+    expect(mappedDepth.bids).toEqual([
+      [addDecimals('100').toFixed(), addDecimals('16').toFixed()],
+    ]);
+    expect(mappedDepth.asks).toEqual([
+      [addDecimals('101').toFixed(), addDecimals('24').toFixed()],
+    ]);
+
+    const allBboEvent: EngineServerSubscriptionAllBboEvent = {
+      type: 'all_bbo',
+      time: '1000',
+      bbos: {
+        [String(PID)]: {
+          bid: addDecimals('800').toFixed(),
+          ask: BigNumbers.MAX_I128.toFixed(),
+        },
+        [String(UNSCALED_PID)]: {
+          bid: addDecimals('50000').toFixed(),
+          ask: addDecimals('50010').toFixed(),
+        },
+      },
+    };
+    const mappedAllBbo = mapEngineServerSubscriptionAllBboEventToDisplay(
+      allBboEvent,
+      markets,
+    );
+    expect(mappedAllBbo.bbos[String(PID)].bid).toBe(
+      addDecimals('100').toFixed(),
+    );
+    expect(mappedAllBbo.bbos[String(PID)].ask).toBe(
+      BigNumbers.MAX_I128.toFixed(),
+    );
+    expect(mappedAllBbo.bbos[String(UNSCALED_PID)]).toBe(
+      allBboEvent.bbos[String(UNSCALED_PID)],
+    );
+
+    // Empty-only all_bbo preserves reference
+    const emptyAllBbo: EngineServerSubscriptionAllBboEvent = {
+      type: 'all_bbo',
+      time: '1000',
+      bbos: {
+        [String(PID)]: { bid: '0', ask: BigNumbers.MAX_I128.toFixed() },
+      },
+    };
+    expect(
+      mapEngineServerSubscriptionAllBboEventToDisplay(emptyAllBbo, markets),
+    ).toBe(emptyAllBbo);
+
+    // Normal fill
+    const fillEvent: EngineServerSubscriptionFillEvent = {
+      type: 'fill',
+      product_id: PID,
+      timestamp: '1000',
+      subaccount: '0x0',
+      order_digest: '0x1',
+      price: addDecimals('800').toFixed(),
+      filled_qty: addDecimals('1').toFixed(),
+      remaining_qty: addDecimals('3').toFixed(),
+      original_qty: addDecimals('4').toFixed(),
+      is_taker: true,
+      is_bid: true,
+      fee: addDecimals('0.5').toFixed(),
+      submission_idx: '1',
+      appendix: '0',
+    };
+    const mappedFill = mapEngineServerSubscriptionFillEventToDisplay(
+      fillEvent,
+      markets,
+    );
+    expect(mappedFill.price).toBe(addDecimals('100').toFixed());
+    expect(mappedFill.filled_qty).toBe(addDecimals('8').toFixed());
+    expect(mappedFill.remaining_qty).toBe(addDecimals('24').toFixed());
+    expect(mappedFill.original_qty).toBe(addDecimals('32').toFixed());
+    expect(mappedFill.fee).toBe(addDecimals('0.5').toFixed());
+
+    // Entire-position TP/SL fill preserves 1e27 marker and scales filled delta
+    const tpslFill: EngineServerSubscriptionFillEvent = {
+      ...fillEvent,
+      original_qty: TPSL_MAX_ORDER_SIZE_WITH_DECIMALS.toFixed(),
+      remaining_qty: TPSL_MAX_ORDER_SIZE_WITH_DECIMALS.minus(
+        addDecimals('2'),
+      ).toFixed(),
+      filled_qty: addDecimals('2').toFixed(),
+    };
+    const mappedTpslFill = mapEngineServerSubscriptionFillEventToDisplay(
+      tpslFill,
+      markets,
+    );
+    expect(mappedTpslFill.original_qty).toBe(
+      TPSL_MAX_ORDER_SIZE_WITH_DECIMALS.toFixed(),
+    );
+    expect(
+      toBigNumber(mappedTpslFill.original_qty)
+        .minus(mappedTpslFill.remaining_qty)
+        .eq(addDecimals('16')),
+    ).toBe(true);
+
+    const posChange: EngineServerSubscriptionPositionChangeEvent = {
+      type: 'position_change',
+      product_id: PID,
+      timestamp: '1000',
+      subaccount: '0x0',
+      amount: addDecimals('2').toFixed(),
+      v_quote_amount: addDecimals('-1600').toFixed(),
+      reason: 'match_orders',
+      isolated: false,
+    };
+    const mappedPosChange =
+      mapEngineServerSubscriptionPositionChangeEventToDisplay(
+        posChange,
+        markets,
+      );
+    expect(mappedPosChange.amount).toBe(addDecimals('16').toFixed());
+    expect(mappedPosChange.v_quote_amount).toBe(addDecimals('-1600').toFixed());
+
+    const orderUpdate: EngineServerSubscriptionOrderUpdateEvent = {
+      type: 'order_update',
+      product_id: PID,
+      timestamp: '1000',
+      digest: '0x1',
+      amount: addDecimals('3').toFixed(),
+      reason: 'placed',
+    };
+    expect(
+      mapEngineServerSubscriptionOrderUpdateEventToDisplay(orderUpdate, markets)
+        .amount,
+    ).toBe(addDecimals('24').toFixed());
+    expect(
+      mapEngineServerSubscriptionOrderUpdateEventToDisplay(
+        {
+          ...orderUpdate,
+          amount: TPSL_MAX_ORDER_SIZE_WITH_DECIMALS.toFixed(),
+        },
+        markets,
+      ).amount,
+    ).toBe(TPSL_MAX_ORDER_SIZE_WITH_DECIMALS.toFixed());
+
+    const liqEvent: EngineServerSubscriptionLiquidationEvent = {
+      type: 'liquidation',
+      product_id: PID,
+      product_ids: [PID],
+      timestamp: '1000',
+      liquidator: '0x1',
+      liquidatee: '0x2',
+      amount: addDecimals('-2').toFixed(),
+      price: addDecimals('800').toFixed(),
+    };
+    const mappedLiq = mapEngineServerSubscriptionLiquidationEventToDisplay(
+      liqEvent,
+      markets,
+    );
+    expect(mappedLiq.amount).toBe(addDecimals('-16').toFixed());
+    expect(mappedLiq.price).toBe(addDecimals('100').toFixed());
+
+    const fundingPayment: EngineServerSubscriptionFundingPaymentEvent = {
+      type: 'funding_payment',
+      product_id: PID,
+      timestamp: '1000',
+      payment_amount: addDecimals('12').toFixed(),
+      open_interest: addDecimals('50').toFixed(),
+      cumulative_funding_long_x18: addDecimals('80').toFixed(),
+      cumulative_funding_short_x18: addDecimals('-40').toFixed(),
+      dt: '3600',
+    };
+    const mappedFunding =
+      mapEngineServerSubscriptionFundingPaymentEventToDisplay(
+        fundingPayment,
+        markets,
+      );
+    expect(mappedFunding.payment_amount).toBe(addDecimals('12').toFixed());
+    expect(mappedFunding.open_interest).toBe(addDecimals('400').toFixed());
+    expect(mappedFunding.cumulative_funding_long_x18).toBe(
+      addDecimals('10').toFixed(),
+    );
+    expect(mappedFunding.cumulative_funding_short_x18).toBe(
+      addDecimals('-5').toFixed(),
+    );
+
+    // Union dispatcher handles all event types and passes funding_rate through
+    const fundingRate: EngineServerSubscriptionFundingRateEvent = {
+      type: 'funding_rate',
+      product_id: PID,
+      timestamp: '1000',
+      funding_rate_x18: addDecimals('0.05').toFixed(),
+      update_time: '1000',
+    };
+    expect(
+      mapEngineServerSubscriptionEventToDisplay(fundingRate, markets),
+    ).toBe(fundingRate);
+    expect(
+      mapEngineServerSubscriptionEventToDisplay(posChange, markets).amount,
+    ).toBe(addDecimals('16').toFixed());
+    expect(
+      mapEngineServerSubscriptionEventToDisplay(allBboEvent, markets).bbos[
+        String(PID)
+      ].bid,
+    ).toBe(addDecimals('100').toFixed());
+  });
+
+  it('maps EngineSymbol, maxWithdrawable, dynamicFeeQuote, and NlpPool', () => {
+    const rawSymbol = {
+      type: ProductEngineType.PERP,
+      productId: PID,
+      symbol: 'SNDK-PERP',
+      priceIncrement: toBigNumber('0.08'),
+      sizeIncrement: addDecimals('0.01'),
+      minSize: addDecimals('5'),
+      maxOpenInterest: toBigNumber(5000000),
+    } as EngineSymbol;
+    const mappedSymbol = mapEngineSymbolToDisplay(rawSymbol, markets);
+    expect(mappedSymbol.priceIncrement.toFixed()).toBe('0.01');
+    expect(mappedSymbol.sizeIncrement.eq(addDecimals('0.08'))).toBe(true);
+    expect(mappedSymbol.rawPriceIncrement.toFixed()).toBe('0.08');
+    expect(mappedSymbol.rawSizeIncrement.eq(addDecimals('0.01'))).toBe(true);
+    expect(mappedSymbol.minSize.eq(addDecimals('5'))).toBe(true);
+    expect(mappedSymbol.maxOpenInterest?.toFixed()).toBe('5000000');
+
+    const maxWithdrawable = mapEngineMaxWithdrawableToDisplay(
+      {
+        maxWithdrawable: addDecimals('2'),
+        fee: addDecimals('0.01'),
+      },
+      markets,
+      PID,
+    );
+    expect(maxWithdrawable.maxWithdrawable.eq(addDecimals('16'))).toBe(true);
+    expect(maxWithdrawable.fee.eq(addDecimals('0.08'))).toBe(true);
+
+    const feeQuote = mapEngineDynamicFeeQuoteToDisplay(
+      {
+        requiredFee: addDecimals('0.01'),
+        feeCap: addDecimals('0.05'),
+        pressure: addDecimals('0.5'),
+      },
+      markets,
+      PID,
+    );
+    expect(feeQuote.requiredFee.eq(addDecimals('0.08'))).toBe(true);
+    expect(feeQuote.feeCap.eq(addDecimals('0.4'))).toBe(true);
+    expect(feeQuote.pressure.eq(addDecimals('0.5'))).toBe(true);
+
+    const nlpPool = mapEngineNlpPoolToDisplay(
+      {
+        poolId: 1,
+        subaccountInfo: {
+          exists: true,
+          balances: [
+            {
+              type: ProductEngineType.SPOT,
+              productId: PID,
+              amount: addDecimals('3'),
+              oraclePrice: toBigNumber(800),
+              totalDeposited: addDecimals('10'),
+              totalBorrowed: addDecimals('2'),
+            } as SpotBalanceWithProduct,
+          ],
+          health: {} as GetEngineSubaccountSummaryResponse['health'],
+        },
+        openOrders: [
+          {
+            productId: PID,
+            price: toBigNumber(800),
+            totalAmount: addDecimals('2'),
+            unfilledAmount: addDecimals('1'),
+          } as EngineOrder,
+        ],
+      } as unknown as NlpPool,
+      markets,
+    );
+    expect(
+      nlpPool.subaccountInfo.balances[0].amount.eq(addDecimals('24')),
+    ).toBe(true);
+    expect(nlpPool.openOrders[0].price.toFixed()).toBe('100');
+    expect(nlpPool.openOrders[0].totalAmount.eq(addDecimals('16'))).toBe(true);
+  });
+
+  it('maps IndexerEvent, IndexerCollateralEvent, IndexerV2Ticker, and IndexerV2Symbol', () => {
+    const spotMarket = {
+      productId: PID,
+      type: ProductEngineType.SPOT,
+      minSize: addDecimals('1'),
+      priceIncrement: toBigNumber('0.08'),
+      sizeIncrement: addDecimals('0.01'),
+      product: {
+        type: ProductEngineType.SPOT,
+        productId: PID,
+        oraclePrice: toBigNumber(800),
+        totalDeposited: addDecimals('10'),
+        totalBorrowed: addDecimals('2'),
+      },
+    } as SpotMarket;
+
+    const spotSnapshot = {
+      type: ProductEngineType.SPOT,
+      preBalance: { productId: PID, amount: addDecimals('1') },
+      postBalance: { productId: PID, amount: addDecimals('3') },
+      market: spotMarket,
+    } as unknown as IndexerEventSpotStateSnapshot;
+
+    const rawEvent = {
+      productId: PID,
+      state: spotSnapshot,
+      trackedVars: {
+        netInterestUnrealized: addDecimals('0.5'),
+        netInterestCumulative: addDecimals('1.5'),
+        netFundingUnrealized: addDecimals('0'),
+        netFundingCumulative: addDecimals('0'),
+      },
+    } as unknown as IndexerEvent<IndexerEventSpotStateSnapshot>;
+    const mappedEvent = mapIndexerEventToDisplay(rawEvent, markets);
+    expect(mappedEvent.state.preBalance.amount.eq(addDecimals('8'))).toBe(true);
+    expect(mappedEvent.state.postBalance.amount.eq(addDecimals('24'))).toBe(
+      true,
+    );
+    expect(
+      mappedEvent.trackedVars.netInterestUnrealized.eq(addDecimals('4')),
+    ).toBe(true);
+    expect(
+      mappedEvent.trackedVars.netInterestCumulative.eq(addDecimals('12')),
+    ).toBe(true);
+
+    const mappedCollateral = mapIndexerCollateralEventToDisplay(
+      {
+        amount: addDecimals('2'),
+        newAmount: addDecimals('3'),
+        snapshot: spotSnapshot,
+      } as unknown as IndexerCollateralEvent,
+      markets,
+    );
+    expect(mappedCollateral.amount.eq(addDecimals('16'))).toBe(true);
+    expect(mappedCollateral.newAmount.eq(addDecimals('24'))).toBe(true);
+    expect(
+      mappedCollateral.snapshot.postBalance.amount.eq(addDecimals('24')),
+    ).toBe(true);
+
+    const mappedTicker = mapIndexerV2TickerToDisplay(
+      {
+        productId: PID,
+        tickerId: 'SNDK-PERP_USDT0',
+        baseCurrency: 'SNDK',
+        quoteCurrency: 'USDT0',
+        lastPrice: 800,
+        baseVolume: 10,
+        quoteVolume: 8000,
+        priceChangePercent24h: 2.5,
+      },
+      markets,
+    );
+    expect(mappedTicker.lastPrice).toBe(100);
+    expect(mappedTicker.baseVolume).toBe(80);
+    expect(mappedTicker.quoteVolume).toBe(8000);
+    expect(mappedTicker.priceChangePercent24h).toBe(2.5);
+
+    const mappedV2Symbol = mapIndexerV2SymbolToDisplay(
+      {
+        productId: PID,
+        symbol: 'SNDK-PERP',
+        priceIncrement: toBigNumber('0.08'),
+        sizeIncrement: addDecimals('0.01').toFixed(),
+        minSize: addDecimals('5').toFixed(),
+        maxOpenInterest: toBigNumber(5000000),
+      } as unknown as IndexerV2Symbol,
+      markets,
+    );
+    expect(mappedV2Symbol.priceIncrement.toFixed()).toBe('0.01');
+    expect(mappedV2Symbol.sizeIncrement).toBe(addDecimals('0.08').toFixed());
+    expect(mappedV2Symbol.rawPriceIncrement.toFixed()).toBe('0.08');
+    expect(mappedV2Symbol.rawSizeIncrement).toBe(addDecimals('0.01').toFixed());
+    expect(mappedV2Symbol.minSize).toBe(addDecimals('5').toFixed());
+    expect(mappedV2Symbol.maxOpenInterest?.toFixed()).toBe('5000000');
   });
 });

@@ -1,5 +1,6 @@
 import {
   Candlestick,
+  IndexerCollateralEvent,
   IndexerEvent,
   IndexerEventBalanceStateSnapshot,
   IndexerLiquidationEvent,
@@ -11,16 +12,34 @@ import {
   IndexerProductPayment,
   IndexerSettlementEvent,
   IndexerSubaccountSnapshot,
+  IndexerV2Symbol,
+  IndexerV2TickerResponse,
 } from '@nadohq/indexer-client';
 import { Market, toBigNumber } from '@nadohq/shared';
 import BigNumber from 'bignumber.js';
-import { toDisplayAmount, toDisplayPrice } from './conversions';
+import {
+  toDisplayAmount,
+  toDisplayAmountIncrement,
+  toDisplayPrice,
+  toDisplayPriceIncrement,
+} from './conversions';
 import {
   WithDisplaySpaceExchangeRates,
   getDisplaySpaceExchangeRate,
   mapMarketToDisplay,
   scaleOrderAmountToDisplay,
 } from './shared';
+
+/**
+ * An indexer v2 symbol converted into display space while retaining its raw engine
+ * increments for outbound order rounding and validation.
+ */
+export type DisplaySpaceIndexerV2Symbol = IndexerV2Symbol & {
+  /** Unscaled engine price increment (decimal-adjusted). */
+  rawPriceIncrement: BigNumber;
+  /** Unscaled engine size increment (x18 string). */
+  rawSizeIncrement: string;
+};
 
 function mapSnapshotStateToDisplay<
   T extends {
@@ -48,7 +67,16 @@ function mapSnapshotStateToDisplay<
   };
 }
 
-function mapIndexerEventToDisplay<
+/**
+ * Converts an indexer event (including `IndexerEventWithTx`) and its balance state
+ * snapshot into display space. Spot interest is base-denominated and scales; perp
+ * funding is quote-denominated and stays raw.
+ *
+ * @param rawEvent - Raw indexer event.
+ * @param marketsData - Container holding display-space exchange rates.
+ * @returns Indexer event in display space.
+ */
+export function mapIndexerEventToDisplay<
   T extends IndexerEventBalanceStateSnapshot,
   TEvent extends IndexerEvent<T>,
 >(rawEvent: TEvent, marketsData: WithDisplaySpaceExchangeRates): TEvent {
@@ -415,5 +443,101 @@ export function mapIndexerPositionToDisplay(
       rawPosition.averageExitPrice,
       exchangeRate,
     ),
+  };
+}
+
+/**
+ * Converts an indexer collateral event (deposit/withdrawal/transfer) and its spot
+ * balance snapshot into display space.
+ *
+ * @param rawEvent - Raw indexer collateral event.
+ * @param marketsData - Container holding display-space exchange rates.
+ * @returns Collateral event in display space.
+ */
+export function mapIndexerCollateralEventToDisplay(
+  rawEvent: IndexerCollateralEvent,
+  marketsData: WithDisplaySpaceExchangeRates,
+): IndexerCollateralEvent {
+  const exchangeRate = getDisplaySpaceExchangeRate(
+    rawEvent.snapshot.market.productId,
+    marketsData,
+  );
+  if (!exchangeRate) return rawEvent;
+
+  return {
+    ...rawEvent,
+    amount: toDisplayAmount(rawEvent.amount, exchangeRate),
+    newAmount: toDisplayAmount(rawEvent.newAmount, exchangeRate),
+    snapshot: mapSnapshotStateToDisplay(rawEvent.snapshot, marketsData),
+  };
+}
+
+/**
+ * Converts an indexer v2 ticker into display space. Quote-denominated `quoteVolume`
+ * and dimensionless `priceChangePercent24h` stay unscaled.
+ *
+ * @param rawTicker - Raw indexer v2 ticker.
+ * @param marketsData - Container holding display-space exchange rates.
+ * @returns V2 ticker in display space.
+ */
+export function mapIndexerV2TickerToDisplay(
+  rawTicker: IndexerV2TickerResponse,
+  marketsData: WithDisplaySpaceExchangeRates,
+): IndexerV2TickerResponse {
+  const exchangeRate = getDisplaySpaceExchangeRate(
+    rawTicker.productId,
+    marketsData,
+  );
+  if (!exchangeRate) return rawTicker;
+
+  return {
+    ...rawTicker,
+    lastPrice: toDisplayPrice(
+      toBigNumber(rawTicker.lastPrice),
+      exchangeRate,
+    ).toNumber(),
+    baseVolume: toDisplayAmount(
+      toBigNumber(rawTicker.baseVolume),
+      exchangeRate,
+    ).toNumber(),
+  };
+}
+
+/**
+ * Converts an indexer v2 symbol into display space, retaining `rawPriceIncrement`
+ * and `rawSizeIncrement`. Quote-denominated `minSize` and `maxOpenInterest` stay raw.
+ *
+ * @param rawSymbol - Raw indexer v2 symbol.
+ * @param marketsData - Container holding display-space exchange rates.
+ * @returns V2 symbol with display-space increments and preserved raw increments.
+ */
+export function mapIndexerV2SymbolToDisplay(
+  rawSymbol: IndexerV2Symbol,
+  marketsData: WithDisplaySpaceExchangeRates,
+): DisplaySpaceIndexerV2Symbol {
+  const exchangeRate = getDisplaySpaceExchangeRate(
+    rawSymbol.productId,
+    marketsData,
+  );
+  if (!exchangeRate) {
+    return {
+      ...rawSymbol,
+      rawPriceIncrement: rawSymbol.priceIncrement,
+      rawSizeIncrement: rawSymbol.sizeIncrement,
+    };
+  }
+
+  return {
+    ...rawSymbol,
+    priceIncrement: toDisplayPriceIncrement(
+      rawSymbol.priceIncrement,
+      exchangeRate,
+    ),
+    sizeIncrement: toDisplayAmountIncrement(
+      toBigNumber(rawSymbol.sizeIncrement),
+      exchangeRate,
+    ).toFixed(),
+    rawPriceIncrement: rawSymbol.priceIncrement,
+    rawSizeIncrement: rawSymbol.sizeIncrement,
   };
 }
