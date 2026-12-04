@@ -258,7 +258,8 @@ for (const result of results) {
 
 Results retain input order and duplicates, including failures. Keys use canonical Hex32 `subaccount`
 values in the response. Per-key failures remain in `results`, including an all-failure HTTP 200 batch;
-batch-level errors still throw `MobileServerFailureError`. Weight is 20 per key, including duplicates.
+batch-level errors still throw `MobileServerFailureError`. For `N` input keys, request weight is
+`20 + 5 * (N - 1)`, including duplicate entries (115 for 20 keys).
 Use this method with a backend release that includes `position_lookup_batch`.
 
 `getPositionHistory` returns the full action/take timeline, distinct from published-only `getPositionFeed`,

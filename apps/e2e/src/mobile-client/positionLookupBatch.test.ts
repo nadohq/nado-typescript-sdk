@@ -15,10 +15,13 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { zeroAddress } from 'viem';
 import { delay } from '../utils/delay';
+import { env } from '../utils/env';
 import { TEST_TIMEOUTS } from '../utils/testConstants';
 
-const mobile = new MobileClient({ url: MOBILE_CLIENT_ENDPOINTS.inkMainnet });
-const indexer = new IndexerClient({ url: INDEXER_CLIENT_ENDPOINTS.inkMainnet });
+const mobile = new MobileClient({ url: MOBILE_CLIENT_ENDPOINTS[env.chainEnv] });
+const indexer = new IndexerClient({
+  url: INDEXER_CLIENT_ENDPOINTS[env.chainEnv],
+});
 const quoteKey: GetMobilePositionLookupBatchKey = {
   subaccount: { subaccountOwner: zeroAddress, subaccountName: 'default' },
   productId: 0,
@@ -92,7 +95,7 @@ void describe(
           },
         );
         if (keyCount === 21) {
-          // Rejected oversized batches still consume the full 10-second rate allowance.
+          // Leave a fresh rate window for following requests on the shared CI IP.
           await delay(11_000);
         }
       });
