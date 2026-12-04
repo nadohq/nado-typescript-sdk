@@ -14,6 +14,7 @@ import { subaccountFromHex, subaccountToHex } from '@nadohq/shared';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { zeroAddress } from 'viem';
+import { delay } from '../utils/delay';
 import { TEST_TIMEOUTS } from '../utils/testConstants';
 
 const mobile = new MobileClient({ url: MOBILE_CLIENT_ENDPOINTS.inkMainnet });
@@ -90,6 +91,10 @@ void describe(
             return true;
           },
         );
+        if (keyCount === 21) {
+          // Rejected oversized batches still consume the full 10-second rate allowance.
+          await delay(11_000);
+        }
       });
     }
 
