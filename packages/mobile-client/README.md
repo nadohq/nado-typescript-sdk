@@ -225,7 +225,8 @@ Keep `openId` as a decimal string to preserve the opening submission index exact
 requires no wallet signature or reading session.
 
 `getPositionLookupBatch` resolves 1–20 keys across accounts and markets in one request. Each key has
-the same identity fields as the single lookup; omitting `openId` selects the proved current holding.
+the same identity fields as the single lookup. Omitting `openId` looks up the currently open position
+matching the key's `subaccount`, `productId`, `marginMode`, and `direction`.
 Optional top-level `viewAs` applies to every key and is not proof of account ownership.
 
 ```ts

@@ -153,12 +153,12 @@ export interface MobileServerSocialFeedReadParams {
   viewer_token?: string;
 }
 
-/** Canonical wire-format lifecycle identity, optionally pinned to an Archive opening. */
+/** Position lookup key sent to the service. */
 export interface MobileServerPositionLookupKey extends Omit<
   MobileServerPublicQueryRequestByType['position_lookup'],
   'open_id'
 > {
-  /** Decimal opening submission index; omission selects the current holding. */
+  /** Opening submission index as a decimal string; omit to look up the matching currently open position. */
   open_id?: string;
 }
 

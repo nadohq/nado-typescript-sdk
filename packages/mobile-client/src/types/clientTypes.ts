@@ -1793,12 +1793,16 @@ export interface MobilePositionLookup {
   positionId: string;
 }
 
-/** One canonical lifecycle key for a batch position lookup. */
+/** Identifies a position to look up in a batch request. */
 export interface GetMobilePositionLookupBatchKey extends Omit<
   GetMobilePositionLookupParams,
   'openId'
 > {
-  /** Decimal opening submission index; omit to resolve the proved current holding. */
+  /**
+   * Opening submission index as a decimal string.
+   * Omit to look up the currently open position matching this key's subaccount,
+   * productId, marginMode, and direction.
+   */
   openId?: string;
 }
 

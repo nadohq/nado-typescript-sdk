@@ -676,9 +676,10 @@ export class MobileClient {
   }
 
   /**
-   * Resolves 1–20 lifecycle keys without signing or creating a reading session.
-   * Preserves input order and duplicates; omitted openId selects the proved current holding.
-   * @param params - Canonical keys and an optional shared viewing account.
+   * Looks up position UUIDs for 1–20 keys without a wallet signature.
+   * Results preserve input order and duplicates.
+   * Omitting a key's openId looks up the currently open position matching its other fields.
+   * @param params - Lookup keys and an optional viewing subaccount applied to every key.
    * @returns One success or failure per key. Individual failures do not reject the promise.
    * @throws {MobileServerFailureError} On batch-level validation, rate-limit or service failures.
    * @throws {Error} On transport failures or unsupported service responses.
