@@ -40,6 +40,9 @@ import {
   MobileNotificationSubscriptions,
   MobileNotificationSubscriptionsUpdate,
   MobilePositionLookup,
+  MobilePositionLookupBatch,
+  MobilePositionLookupBatchKey,
+  MobilePositionLookupBatchResult,
   MobileProductEvent,
   MobileProfileSearchPage,
   MobileProfilesInclude,
@@ -199,6 +202,7 @@ import {
   MobileServerNotificationRegistrationV2Response,
   MobileServerNotificationSettingsV2Response,
   MobileServerNotificationSubscriptionsResponse,
+  MobileServerPositionLookupBatchResponse,
   MobileServerPositionLookupResponse,
   MobileServerReceivedTipsResponse,
   MobileServerRegisteredWalletResponse,
@@ -236,6 +240,35 @@ export function mapMobilePositionLookup(
   server: MobileServerPositionLookupResponse,
 ): MobilePositionLookup {
   return { positionId: server.position_id };
+}
+
+/** Maps batch lookup keys and outcomes without filtering, deduplicating or throwing per-key errors. */
+export function mapMobilePositionLookupBatch(
+  server: MobileServerPositionLookupBatchResponse,
+): MobilePositionLookupBatch {
+  return {
+    results: server.results.map((result): MobilePositionLookupBatchResult => {
+      const key: MobilePositionLookupBatchKey = {
+        subaccount: result.key.subaccount,
+        productId: result.key.product_id,
+        marginMode: result.key.margin_mode,
+        direction: result.key.direction,
+        ...(result.key.open_id === undefined
+          ? {}
+          : { openId: result.key.open_id }),
+      };
+      if (result.status === 'failure') {
+        return {
+          key,
+          status: 'failure',
+          error: result.error,
+          errorCode: result.error_code,
+          requestType: result.request_type,
+        };
+      }
+      return { key, status: 'success', positionId: result.position_id };
+    }),
+  };
 }
 
 /**

@@ -143,7 +143,7 @@ null when it has no readable public item. It differs from the payment `tipId`.
 `getAvatarPresets`, `getUsernameAvailability`, `getProfiles`, `searchProfiles`, `getFollowers`, `getFollowing`, `getFeed`,
 `getNotificationPreferences`, `getRegisteredWallet`, `getForYouFeed`, `getTopTradersFeed`,
 `getFriendsFeed`, `getProfileFeed`, `getMarketFeed`, `getPositionFeed`, `getFeedItem`, `getFeedUpdates`,
-`getPositionLookup`, `getSelfFeedPositions`, `resolveFeedPosition`, `resolveFeedAction`, `getFeedChartDrawing`, `getFeedComments`,
+`getPositionLookup`, `getPositionLookupBatch`, `getSelfFeedPositions`, `resolveFeedPosition`, `resolveFeedAction`, `getFeedChartDrawing`, `getFeedComments`,
 `getPositionHistory`, `getPositionHistoryAll`, `getPositionThoughts`, `getPositionChart`, `getPositionWatchers`.
 
 `getNotificationRegistrationV2` and `getNotificationSettingsV2` use an active Expo token as their credential,
@@ -223,6 +223,43 @@ const { positionId } = await mobile.getPositionLookup({
 
 Keep `openId` as a decimal string to preserve the opening submission index exactly. This public lookup
 requires no wallet signature or reading session.
+
+`getPositionLookupBatch` resolves 1–20 keys across accounts and markets in one request. Each key has
+the same identity fields as the single lookup; omitting `openId` selects the proved current holding.
+Optional top-level `viewAs` applies to every key and is not proof of account ownership.
+
+```ts
+const { results } = await mobile.getPositionLookupBatch({
+  keys: [
+    {
+      subaccount: { subaccountOwner: '0x...', subaccountName: 'default' },
+      productId: 4,
+      marginMode: 'cross',
+      direction: 'long',
+      openId: '123456789',
+    },
+    {
+      subaccount: { subaccountOwner: '0x...', subaccountName: 'default' },
+      productId: 2,
+      marginMode: 'isolated',
+      direction: 'short',
+    },
+  ],
+});
+
+for (const result of results) {
+  if (result.status === 'success') {
+    console.log(result.key, result.positionId);
+  } else {
+    console.log(result.key, result.errorCode, result.error);
+  }
+}
+```
+
+Results retain input order and duplicates, including failures. Keys use canonical Hex32 `subaccount`
+values in the response. Per-key failures remain in `results`, including an all-failure HTTP 200 batch;
+batch-level errors still throw `MobileServerFailureError`. Weight is 20 per key, including duplicates.
+Use this method with a backend release that includes `position_lookup_batch`.
 
 `getPositionHistory` returns the full action/take timeline, distinct from published-only `getPositionFeed`,
 and a position-mode session for navigation and updates. `getPositionChart` returns candles and action markers,

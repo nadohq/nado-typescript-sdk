@@ -1,5 +1,8 @@
 import { Hex } from 'viem';
-import { MobileServerSuccessResponse } from './serverBaseTypes';
+import {
+  MobileServerFailureResponse,
+  MobileServerSuccessResponse,
+} from './serverBaseTypes';
 import {
   MobileCreatorRateSource,
   MobileServerAvatarPreset,
@@ -42,6 +45,7 @@ import {
   MobileSocialFeedUnavailableTarget,
 } from './serverModelTypes';
 import {
+  MobileServerPositionLookupKey,
   MobileServerPublicQueryRequestByType,
   MobileServerPublicQueryRequestType,
   MobileServerSignedQueryRequestType,
@@ -318,6 +322,8 @@ export interface MobileServerRegisteredWalletResponse extends MobileServerNotifi
 export interface MobileServerPublicQueryResponseByType {
   /** Lifecycle UUID matching the supplied position identity. */
   position_lookup: MobileServerPositionLookupResponse;
+  /** Ordered lifecycle UUIDs or individual lookup failures. */
+  position_lookup_batch: MobileServerPositionLookupBatchResponse;
   /** Latest saved device generation and v1/v2 capabilities. */
   notification_registration_v2: MobileServerNotificationRegistrationV2Response;
   /** Full settings document with its revision. */
@@ -374,6 +380,21 @@ export interface MobileServerPublicQueryResponseByType {
 export interface MobileServerPositionLookupResponse {
   /** Position lifecycle UUID. */
   position_id: string;
+}
+
+/** One batch entry, including the canonical key and its individual success or failure envelope. */
+export type MobileServerPositionLookupBatchResult = {
+  /** Canonical lifecycle key corresponding to this input slot. */
+  key: MobileServerPositionLookupKey;
+} & (
+  | (MobileServerSuccessResponse & MobileServerPositionLookupResponse)
+  | MobileServerFailureResponse
+);
+
+/** Payload of the `position_lookup_batch` public query success response. */
+export interface MobileServerPositionLookupBatchResponse {
+  /** Exactly one outcome per input key, in input order and retaining duplicates. */
+  results: MobileServerPositionLookupBatchResult[];
 }
 
 /**

@@ -31,6 +31,7 @@ import {
   mapMobileNotificationSubscriptions,
   mapMobileNotificationSubscriptionsUpdateToServer,
   mapMobilePositionLookup,
+  mapMobilePositionLookupBatch,
   mapMobileProductEventToServer,
   mapMobileProfileSearchPage,
   mapMobileProfileSearchParamsToServer,
@@ -100,6 +101,7 @@ import {
   GetMobilePositionFeedParams,
   GetMobilePositionHistoryAllParams,
   GetMobilePositionHistoryParams,
+  GetMobilePositionLookupBatchParams,
   GetMobilePositionLookupParams,
   GetMobilePositionThoughtsParams,
   GetMobilePositionWatchersParams,
@@ -136,6 +138,7 @@ import {
   MobileNotificationSettingsV2,
   MobileNotificationSubscriptions,
   MobilePositionLookup,
+  MobilePositionLookupBatch,
   MobilePositionPresenceParams,
   MobileProfileSearchPage,
   MobilePublicProfile,
@@ -670,6 +673,31 @@ export class MobileClient {
       open_id: params.openId,
     };
     return mapMobilePositionLookup(await this.publicQuery(body));
+  }
+
+  /**
+   * Resolves 1–20 lifecycle keys without signing or creating a reading session.
+   * Preserves input order and duplicates; omitted openId selects the proved current holding.
+   * @param params - Canonical keys and an optional shared viewing account.
+   * @returns One success or failure per key. Individual failures do not reject the promise.
+   * @throws {MobileServerFailureError} On batch-level validation, rate-limit or service failures.
+   * @throws {Error} On transport failures or unsupported service responses.
+   */
+  async getPositionLookupBatch(
+    params: GetMobilePositionLookupBatchParams,
+  ): Promise<MobilePositionLookupBatch> {
+    const body: MobileServerPublicQueryRequest<'position_lookup_batch'> = {
+      type: 'position_lookup_batch',
+      keys: params.keys.map((key) => ({
+        subaccount: subaccountToHex(key.subaccount),
+        product_id: key.productId,
+        margin_mode: key.marginMode,
+        direction: key.direction,
+        open_id: key.openId,
+      })),
+      view_as: params.viewAs ? subaccountToHex(params.viewAs) : undefined,
+    };
+    return mapMobilePositionLookupBatch(await this.publicQuery(body));
   }
 
   /**

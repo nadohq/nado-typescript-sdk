@@ -316,6 +316,7 @@ void describe(
       assertArrayElements(events, assertIndexerEventShape, 'deleverageEvents');
 
       for (const event of events) {
+        assert.ok(typeof event.tx === 'object' && event.tx !== null);
         if ('deleverage' in event.tx) {
           const tx = event.tx.deleverage;
           assertHexString(tx.subaccount, 'deleverageTx.subaccount');

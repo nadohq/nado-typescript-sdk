@@ -1792,6 +1792,59 @@ export interface MobilePositionLookup {
   positionId: string;
 }
 
+/** One canonical lifecycle key for a batch position lookup. */
+export interface GetMobilePositionLookupBatchKey extends Omit<
+  GetMobilePositionLookupParams,
+  'openId'
+> {
+  /** Decimal opening submission index; omit to resolve the proved current holding. */
+  openId?: string;
+}
+
+/** Parameters for resolving 1–20 lifecycle keys in one unsigned request. */
+export interface GetMobilePositionLookupBatchParams {
+  /** Ordered keys; duplicate keys retain separate results. */
+  keys: GetMobilePositionLookupBatchKey[];
+  /** Shared non-isolated viewing account for private-owner reads; does not authenticate the caller. */
+  viewAs?: Subaccount;
+}
+
+/** Canonical key echoed by a batch lookup, with its parent identity encoded as Hex32. */
+export interface MobilePositionLookupBatchKey extends Omit<
+  GetMobilePositionLookupBatchKey,
+  'subaccount'
+> {
+  /** Complete non-isolated parent identity, as canonical hex. */
+  subaccount: Hex;
+}
+
+/** An ordered batch entry; per-key failures remain values rather than rejecting the batch promise. */
+export type MobilePositionLookupBatchResult = {
+  /** Canonical key corresponding to this input slot. */
+  key: MobilePositionLookupBatchKey;
+} & (
+  | (MobilePositionLookup & {
+      /** This key resolved to a currently readable lifecycle UUID. */
+      status: 'success';
+    })
+  | {
+      /** This key failed while other keys may still have resolved. */
+      status: 'failure';
+      /** Service-provided error message for this key. */
+      error: string;
+      /** Numeric code, comparable with MOBILE_ERROR_CODES. */
+      errorCode: number;
+      /** Service operation that rejected this key. */
+      requestType: string;
+    }
+);
+
+/** Batch lookup outcomes in the same order and with the same length as the requested keys. */
+export interface MobilePositionLookupBatch {
+  /** One success or failure per input key, retaining duplicates. */
+  results: MobilePositionLookupBatchResult[];
+}
+
 /** Parameters for listing the selected account's open position candidates. */
 export interface GetMobileSelfFeedPositionsParams {
   /** Full non-isolated identity; selecting it is not authentication. */

@@ -153,10 +153,31 @@ export interface MobileServerSocialFeedReadParams {
   viewer_token?: string;
 }
 
+/** Canonical wire-format lifecycle identity, optionally pinned to an Archive opening. */
+export interface MobileServerPositionLookupKey {
+  /** Complete non-isolated parent identity. */
+  subaccount: Hex;
+  /** Non-negative market product ID. */
+  product_id: number;
+  /** Position margin mode. */
+  margin_mode: MobileFeedMarginMode;
+  /** Expected lifecycle direction. */
+  direction: MobileFeedTradePositionDirection;
+  /** Decimal opening submission index; omission selects the current holding. */
+  open_id?: string;
+}
+
 /**
  * Params for each unsigned `public_query`, keyed by request `type`.
  */
 export interface MobileServerPublicQueryRequestByType {
+  /** Resolve 1–20 lifecycle keys, retaining individual outcomes and input order. */
+  position_lookup_batch: {
+    /** Ordered keys, including any duplicates. */
+    keys: MobileServerPositionLookupKey[];
+    /** Optional viewing account shared by every key. */
+    view_as?: Hex;
+  };
   /** Look up a lifecycle UUID using its indexer position identity. */
   position_lookup: {
     /** Position-owning subaccount. */
