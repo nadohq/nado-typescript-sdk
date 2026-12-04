@@ -63,6 +63,7 @@ import {
   MobileTipVisibility,
   MobileTipsHistoryDirection,
 } from './serverModelTypes';
+import type { MobileServerRequestType } from './serverRequestTypes';
 
 /**
  * Server-owned preset presented in catalogue order.
@@ -1790,6 +1791,63 @@ export interface GetMobilePositionLookupParams {
 export interface MobilePositionLookup {
   /** Position lifecycle UUID, usable with position history and other position queries. */
   positionId: string;
+}
+
+/** Identifies a position to look up in a batch request. */
+export interface GetMobilePositionLookupBatchKey extends Omit<
+  GetMobilePositionLookupParams,
+  'openId'
+> {
+  /**
+   * Opening submission index as a decimal string.
+   * Omit to look up the currently open position matching this key's subaccount,
+   * productId, marginMode, and direction.
+   */
+  openId?: string;
+}
+
+/** Parameters for resolving 1–20 lifecycle keys in one unsigned request. */
+export interface GetMobilePositionLookupBatchParams {
+  /** Ordered keys; duplicate keys retain separate results. */
+  keys: GetMobilePositionLookupBatchKey[];
+  /** Shared non-isolated viewing account for private-owner reads; does not authenticate the caller. */
+  viewAs?: Subaccount;
+}
+
+/** Canonical key echoed by a batch lookup, with its parent identity encoded as Hex32. */
+export interface MobilePositionLookupBatchKey extends Omit<
+  GetMobilePositionLookupBatchKey,
+  'subaccount'
+> {
+  /** Complete non-isolated parent identity, as canonical hex. */
+  subaccount: Hex;
+}
+
+/** An ordered batch entry; per-key failures remain values rather than rejecting the batch promise. */
+export type MobilePositionLookupBatchResult = {
+  /** Canonical key corresponding to this input slot. */
+  key: MobilePositionLookupBatchKey;
+} & (
+  | (MobilePositionLookup & {
+      /** This key resolved to a currently readable lifecycle UUID. */
+      status: 'success';
+    })
+  | {
+      /** This key failed while other keys may still have resolved. */
+      status: 'failure';
+      /** Service-provided error message for this key. */
+      error: string;
+      /** Numeric code, comparable with MOBILE_ERROR_CODES. */
+      errorCode: number;
+      /** Service operation that rejected this key. */
+      requestType: MobileServerRequestType;
+    }
+);
+
+/** Batch lookup outcomes in the same order and with the same length as the requested keys. */
+export interface MobilePositionLookupBatch {
+  /** One success or failure per input key, retaining duplicates. */
+  results: MobilePositionLookupBatchResult[];
 }
 
 /** Parameters for listing the selected account's open position candidates. */

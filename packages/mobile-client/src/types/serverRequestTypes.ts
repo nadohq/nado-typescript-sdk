@@ -153,10 +153,26 @@ export interface MobileServerSocialFeedReadParams {
   viewer_token?: string;
 }
 
+/** Position lookup key sent to the service. */
+export interface MobileServerPositionLookupKey extends Omit<
+  MobileServerPublicQueryRequestByType['position_lookup'],
+  'open_id'
+> {
+  /** Opening submission index as a decimal string; omit to look up the matching currently open position. */
+  open_id?: string;
+}
+
 /**
  * Params for each unsigned `public_query`, keyed by request `type`.
  */
 export interface MobileServerPublicQueryRequestByType {
+  /** Resolve 1–20 lifecycle keys, retaining individual outcomes and input order. */
+  position_lookup_batch: {
+    /** Ordered keys, including any duplicates. */
+    keys: MobileServerPositionLookupKey[];
+    /** Optional viewing account shared by every key. */
+    view_as?: Hex;
+  };
   /** Look up a lifecycle UUID using its indexer position identity. */
   position_lookup: {
     /** Position-owning subaccount. */
