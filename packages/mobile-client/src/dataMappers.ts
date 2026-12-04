@@ -242,7 +242,11 @@ export function mapMobilePositionLookup(
   return { positionId: server.position_id };
 }
 
-/** Maps batch lookup keys and outcomes without filtering, deduplicating or throwing per-key errors. */
+/**
+ * Maps batch lookup keys and outcomes without throwing per-key errors.
+ * @param server - Successful batch payload, including any individually failed keys.
+ * @returns Canonical keys and outcomes in input order, retaining duplicates and exact opening strings.
+ */
 export function mapMobilePositionLookupBatch(
   server: MobileServerPositionLookupBatchResponse,
 ): MobilePositionLookupBatch {

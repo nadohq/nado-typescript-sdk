@@ -70,20 +70,28 @@ void describe(
   '[mobile-client]: batch position lookup',
   { timeout: TEST_TIMEOUTS.LONG },
   () => {
-    void test('rejects an empty batch with a typed batch-level error', async () => {
-      await assert.rejects(
-        mobile.getPositionLookupBatch({ keys: [] }),
-        (error: unknown) => {
-          assert.ok(error instanceof MobileServerFailureError);
-          assert.equal(
-            error.errorCode,
-            MOBILE_ERROR_CODES.INVALID_SOCIAL_FEED_PARAMS,
-          );
-          assert.equal(error.httpStatus, 400);
-          return true;
-        },
-      );
-    });
+    for (const keyCount of [0, 21]) {
+      void test(`rejects a ${keyCount}-key batch with a typed batch-level error`, async () => {
+        await assert.rejects(
+          mobile.getPositionLookupBatch({
+            keys: Array.from({ length: keyCount }, () => quoteKey),
+          }),
+          (error: unknown) => {
+            assert.ok(error instanceof MobileServerFailureError);
+            assert.equal(
+              error.errorCode,
+              MOBILE_ERROR_CODES.INVALID_SOCIAL_FEED_PARAMS,
+            );
+            assert.equal(error.httpStatus, 400);
+            assert.equal(
+              error.requestType,
+              'public_query_position_lookup_batch',
+            );
+            return true;
+          },
+        );
+      });
+    }
 
     void test('preserves failed keys, duplicates and exact opening strings without rejecting the batch', async () => {
       const pinned = { ...quoteKey, openId: '18446744073709551615' };

@@ -154,15 +154,10 @@ export interface MobileServerSocialFeedReadParams {
 }
 
 /** Canonical wire-format lifecycle identity, optionally pinned to an Archive opening. */
-export interface MobileServerPositionLookupKey {
-  /** Complete non-isolated parent identity. */
-  subaccount: Hex;
-  /** Non-negative market product ID. */
-  product_id: number;
-  /** Position margin mode. */
-  margin_mode: MobileFeedMarginMode;
-  /** Expected lifecycle direction. */
-  direction: MobileFeedTradePositionDirection;
+export interface MobileServerPositionLookupKey extends Omit<
+  MobileServerPublicQueryRequestByType['position_lookup'],
+  'open_id'
+> {
   /** Decimal opening submission index; omission selects the current holding. */
   open_id?: string;
 }

@@ -63,6 +63,7 @@ import {
   MobileTipVisibility,
   MobileTipsHistoryDirection,
 } from './serverModelTypes';
+import type { MobileServerRequestType } from './serverRequestTypes';
 
 /**
  * Server-owned preset presented in catalogue order.
@@ -1835,7 +1836,7 @@ export type MobilePositionLookupBatchResult = {
       /** Numeric code, comparable with MOBILE_ERROR_CODES. */
       errorCode: number;
       /** Service operation that rejected this key. */
-      requestType: string;
+      requestType: MobileServerRequestType;
     }
 );
 
