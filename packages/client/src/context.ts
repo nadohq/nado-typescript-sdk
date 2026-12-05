@@ -4,7 +4,11 @@ import {
   IndexerClient,
   REWARDS_CLIENT_ENDPOINTS,
 } from '@nadohq/indexer-client';
-import { MOBILE_CLIENT_ENDPOINTS, MobileClient } from '@nadohq/mobile-client';
+import {
+  MOBILE_CLIENT_ENDPOINTS,
+  MobileClient,
+  type MobileClientOpts,
+} from '@nadohq/mobile-client';
 import { NUANZE_CLIENT_ENDPOINTS, NuanzeClient } from '@nadohq/nuanze-client';
 import { OTC_CLIENT_ENDPOINTS, OtcClient } from '@nadohq/otc-client';
 import {
@@ -78,9 +82,11 @@ export type CreateNadoClientContextAccountOpts = Pick<
 /**
  * Args for creating a context, either fully custom endpoints or a chain env with default endpoints.
  */
-export type CreateNadoClientContextOpts =
+export type CreateNadoClientContextOpts = (
   | NadoClientContextOpts
-  | NadoClientContextChainEnvOpts;
+  | NadoClientContextChainEnvOpts
+) &
+  Pick<MobileClientOpts, 'distinctFeedViewerTokenExpiry'>;
 
 /**
  * Utility function to create client context from options
@@ -195,6 +201,7 @@ export function createClientContext(
       engineClient,
       indexerClient,
       clientType,
+      distinctFeedViewerTokenExpiry: opts.distinctFeedViewerTokenExpiry,
     }),
     // Nuanze is read-only and credential-free, so it takes no signer or client type
     nuanzeClient: new NuanzeClient({
