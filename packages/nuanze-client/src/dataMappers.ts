@@ -439,6 +439,7 @@ export function mapNuanzeFollowedLeaderboardItem(
     filteredRank: server.filteredRank,
     volume: mapNuanzeDecimal(server.volume),
     pointsTier: server.pointsTier,
+    tradingStyle: server.tradingStyle,
   };
 }
 
@@ -464,6 +465,7 @@ export function mapNuanzeSubaccountLeaderboardItem(
     filteredRank: server.filteredRank,
     volume: mapNuanzeDecimal(server.volume),
     pointsTier: server.pointsTier,
+    tradingStyle: server.tradingStyle,
   };
 }
 
@@ -597,6 +599,8 @@ export function mapNuanzeSubaccountStatsResponse(
       server.mostTradedMarket === null
         ? null
         : mapNuanzeSubaccountMostTradedMarket(server.mostTradedMarket),
+    tradingStyle: server.tradingStyle,
+    tradingStyleBreakdown: server.tradingStyleBreakdown,
     asOf: server.asOf,
   };
 }
@@ -744,6 +748,9 @@ export function mapNuanzeWalletSummaryResponse(
     wins: server.wins,
     losses: server.losses,
     winRate: mapNuanzeDecimal(server.winRate),
+    windowWins: server.windowWins,
+    windowLosses: server.windowLosses,
+    windowWinRate: mapNuanzeDecimal(server.windowWinRate),
     snapshotAt: server.snapshotAt,
     coverage: server.coverage,
     asOf: server.asOf,
@@ -1152,6 +1159,7 @@ export function mapNuanzeMarketPosition(
     leverage: mapNuanzeDecimal(server.leverage),
     positionId: server.positionId,
     openedAt: server.openedAt,
+    tradingStyle: server.tradingStyle,
   };
 }
 

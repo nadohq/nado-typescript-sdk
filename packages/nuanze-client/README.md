@@ -187,6 +187,42 @@ if (followedPosition.item) {
 }
 ```
 
+### Trading style
+
+`tradingStyle` says how a subaccount trades, judged by how long it held its perpetual positions over the last 90
+days: `hft`, `scalper`, `day_trader`, `swing_trader`, `position_trader`, or `vibe_trader` (`NUANZE_TRADING_STYLES`).
+It is null when no label applies: fewer than 5 counted positions, or no close in the last 30 days and no open
+position. The label never follows `timeframe` and is recomputed about every six hours.
+
+It is returned on every `getSubaccountLeaderboard` and `getFollowedLeaderboard` item (including `viewer` and
+position items), on `getSubaccountStats` together with `tradingStyleBreakdown` (the hold-time counts behind the
+label), and on every `getMarketPositions` and `getOpenPositions` leg, where it is the label of the leg's parent
+subaccount.
+
+`getSubaccountLeaderboard` and `getSubaccountLeaderboardPosition` also accept `tradingStyle` as a filter. It counts
+as one of the active filters: `totalCount` and `filteredRank` then count within the label, `globalRank` stays
+filter-independent, and cursors are bound to it.
+
+```ts
+const scalpers = await nuanze.getSubaccountLeaderboard({
+  timeframe: '30d',
+  tradingStyle: 'scalper',
+});
+console.log(scalpers.totalCount, scalpers.items[0]?.filteredRank);
+
+const stats = await nuanze.getSubaccountStats({
+  subaccountHex: '0x1234...0012',
+});
+console.log(stats.tradingStyle, stats.tradingStyleBreakdown?.holdTimeBuckets);
+```
+
+### Win rate by window
+
+`getWalletSummary` returns `windowWins`, `windowLosses`, and `windowWinRate` for the requested `pnlWindow` next to
+the lifetime `wins`, `losses`, and `winRate`. The window uses the same day bounds as the leaderboards, so the
+figures agree with the leaderboard row for the same timeframe. `windowWinRate` is null when the window holds no
+decided close.
+
 ## Errors
 
 Failures arrive as `NuanzeServerFailureError`, carrying `errorCode` (comparable against

@@ -2,11 +2,13 @@ import {
   GetNuanzeSubaccountLeaderboardResponse,
   NUANZE_LEADERBOARD_TIMEFRAMES,
   NUANZE_POINTS_TIERS,
+  NUANZE_TRADING_STYLES,
   NuanzeFollowedLeaderboardItem,
   NuanzeLeaderboardItem,
   NuanzeLeaderboardTimeframe,
   NuanzeServerFailureError,
   NuanzeSubaccountLeaderboardItem,
+  NuanzeTradingStyle,
 } from '@nadohq/nuanze-client';
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
@@ -204,6 +206,185 @@ void describe(
             'should throw NuanzeServerFailureError',
           );
           assert.equal(error.errorCode, 'CURSOR_FILTER_MISMATCH');
+          assert.equal(error.httpStatus, 400);
+          assertNonEmptyString(error.requestId, 'error.requestId');
+        }
+      }
+    });
+
+    void test('narrows the subaccount leaderboard to one trading style', async (context) => {
+      const params = { timeframe: '30d' as const, limit: 50 };
+      const unfiltered =
+        await leaderboardClient.getSubaccountLeaderboard(params);
+      const labelled = unfiltered.items.find(
+        (item) => item.tradingStyle !== null,
+      );
+      if (!labelled?.tradingStyle) {
+        context.skip('no subaccount on the first page carries a trading style');
+        return;
+      }
+      const tradingStyle = labelled.tradingStyle;
+
+      const filtered = await leaderboardClient.getSubaccountLeaderboard({
+        ...params,
+        tradingStyle,
+      });
+      debugPrint(`Subaccount leaderboard, ${tradingStyle} only`, filtered);
+
+      assertSubaccountLeaderboardResponseShape(filtered, params.limit);
+      assertNullablePnlDescending(filtered.items, 'filtered.items');
+      assert.ok(
+        filtered.totalCount < unfiltered.totalCount,
+        'a trading-style filter should reduce totalCount',
+      );
+      for (const [index, item] of filtered.items.entries()) {
+        assert.equal(
+          item.tradingStyle,
+          tradingStyle,
+          `filtered.items[${index}].tradingStyle`,
+        );
+        assert.equal(
+          item.filteredRank,
+          index + 1,
+          `filtered.items[${index}].filteredRank should count within the label`,
+        );
+        assert.ok(
+          item.globalRank !== null && item.globalRank >= index + 1,
+          `filtered.items[${index}].globalRank should stay filter-independent`,
+        );
+      }
+    });
+
+    void test('binds subaccount cursors to the trading style', async (context) => {
+      const tradingStyle: NuanzeTradingStyle = 'scalper';
+      const params = { timeframe: '30d' as const, limit: 2, tradingStyle };
+      const first = await leaderboardClient.getSubaccountLeaderboard(params);
+      const { nextCursor } = first;
+      if (nextCursor === null) {
+        context.skip(`fewer than three ${tradingStyle} subaccounts are ranked`);
+        return;
+      }
+
+      const second = await leaderboardClient.getSubaccountLeaderboard({
+        ...params,
+        cursor: nextCursor,
+      });
+      const pagedItems = [...first.items, ...second.items];
+      assert.equal(
+        new Set(pagedItems.map((item) => item.subaccountHex)).size,
+        pagedItems.length,
+        'cursor page should not repeat a subaccount from the first page',
+      );
+      assert.deepEqual(
+        pagedItems.map((item) => item.tradingStyle),
+        pagedItems.map(() => tradingStyle),
+        'every page should keep the trading-style filter',
+      );
+      assert.deepEqual(
+        pagedItems.map((item) => item.filteredRank),
+        pagedItems.map((_item, index) => index + 1),
+        'filteredRank should count within the label across cursor pages',
+      );
+
+      for (const changed of [{}, { tradingStyle: 'hft' as const }]) {
+        try {
+          await leaderboardClient.getSubaccountLeaderboard({
+            timeframe: params.timeframe,
+            limit: params.limit,
+            cursor: nextCursor,
+            ...changed,
+          });
+          assert.fail(
+            'expected CURSOR_FILTER_MISMATCH for a changed trading style',
+          );
+        } catch (error) {
+          assert.ok(
+            error instanceof NuanzeServerFailureError,
+            'should throw NuanzeServerFailureError',
+          );
+          assert.equal(error.errorCode, 'CURSOR_FILTER_MISMATCH');
+          assert.equal(error.httpStatus, 400);
+          assertNonEmptyString(error.requestId, 'error.requestId');
+        }
+      }
+    });
+
+    void test('ranks a subaccount position within its trading style', async (context) => {
+      const timeframe = '30d' as const;
+      const collection = await leaderboardClient.getSubaccountLeaderboard({
+        timeframe,
+        limit: 50,
+      });
+      const expected = collection.items.find(
+        (item) => item.tradingStyle !== null,
+      );
+      if (!expected?.tradingStyle) {
+        context.skip('no subaccount on the first page carries a trading style');
+        return;
+      }
+      const otherStyle = NUANZE_TRADING_STYLES.find(
+        (style) => style !== expected.tradingStyle,
+      );
+      assert.ok(otherStyle, 'there should be more than one trading style');
+
+      const [within, outside] = await Promise.all([
+        leaderboardClient.getSubaccountLeaderboardPosition({
+          subaccountHex: expected.subaccountHex,
+          timeframe,
+          tradingStyle: expected.tradingStyle,
+        }),
+        leaderboardClient.getSubaccountLeaderboardPosition({
+          subaccountHex: expected.subaccountHex,
+          timeframe,
+          tradingStyle: otherStyle,
+        }),
+      ]);
+      debugPrint('Subaccount position within its trading style', within);
+
+      assert.ok(within.item, 'the labelled subaccount should have an item');
+      assertSubaccountLeaderboardItemShape(within.item, 'within.item');
+      assert.equal(within.item.tradingStyle, expected.tradingStyle);
+      assert.equal(within.item.globalRank, expected.globalRank);
+      assert.ok(
+        within.filteredRank !== null &&
+          within.item.globalRank !== null &&
+          within.filteredRank >= 1 &&
+          within.filteredRank <= within.item.globalRank,
+        'the rank within one label should not exceed the global rank',
+      );
+      assert.equal(within.item.filteredRank, within.filteredRank);
+
+      // Another label excludes the row from the ranked population but keeps the item.
+      assert.equal(outside.filteredRank, null);
+      assert.ok(outside.item, 'a filter-excluded row should keep its item');
+      assert.equal(outside.item.tradingStyle, expected.tradingStyle);
+      assert.equal(outside.item.globalRank, expected.globalRank);
+      assert.equal(outside.item.filteredRank, null);
+    });
+
+    void test('rejects an unknown trading style with BAD_REQUEST', async () => {
+      const unknownStyle = 'whale' as NuanzeTradingStyle;
+      const requests = [
+        () =>
+          leaderboardClient.getSubaccountLeaderboard({
+            tradingStyle: unknownStyle,
+          }),
+        () =>
+          leaderboardClient.getSubaccountLeaderboardPosition({
+            subaccountHex: ABSENT_SUBACCOUNT_HEX,
+            tradingStyle: unknownStyle,
+          }),
+      ];
+      for (const request of requests) {
+        try {
+          await request();
+          assert.fail('expected BAD_REQUEST for an unknown trading style');
+        } catch (error) {
+          assert.ok(
+            error instanceof NuanzeServerFailureError,
+            'should throw NuanzeServerFailureError',
+          );
+          assert.equal(error.errorCode, 'BAD_REQUEST');
           assert.equal(error.httpStatus, 400);
           assertNonEmptyString(error.requestId, 'error.requestId');
         }
@@ -1001,6 +1182,13 @@ function assertSubaccountStatsShape(
       item.pointsTier,
       NUANZE_POINTS_TIERS,
       `${label}.pointsTier`,
+    );
+  }
+  if (item.tradingStyle !== null) {
+    assertEnumMember(
+      item.tradingStyle,
+      NUANZE_TRADING_STYLES,
+      `${label}.tradingStyle`,
     );
   }
 }

@@ -44,6 +44,8 @@ import {
   NuanzeSubaccountLeaderboardItem,
   NuanzeSubaccountLongShortBias,
   NuanzeSubaccountMostTradedMarket,
+  NuanzeTradingStyle,
+  NuanzeTradingStyleBreakdown,
   NuanzeWalletPosition,
   NuanzeWalletTrade,
 } from './clientModelTypes';
@@ -273,6 +275,13 @@ export interface GetNuanzeSubaccountLeaderboardParams {
   /** Include subaccounts without a claimed username, default true. */
   includeUnclaimed?: boolean;
   /**
+   * Keep only subaccounts carrying this trading-style label. A subaccount with no label never
+   * matches. It counts as one of the active filters, so `totalCount` and every `filteredRank`
+   * then count within the label, and cursors are bound to it. Omit it to apply no trading-style
+   * filter.
+   */
+  tradingStyle?: NuanzeTradingStyle;
+  /**
    * Optional bytes32 subaccount hex (`0x` plus 64 hex characters, the SDK
    * `subaccountToHex` form) selecting the viewer perspective. It is an unauthenticated
    * explicit-identifier claim: it selects whose row is returned in `viewer` and proves
@@ -328,6 +337,12 @@ export interface GetNuanzeSubaccountLeaderboardPositionParams {
   includeUntraded?: boolean;
   /** Include subaccounts without a claimed username in the filtered-rank population, default true. */
   includeUnclaimed?: boolean;
+  /**
+   * Keep only subaccounts carrying this trading-style label in the filtered-rank population. A
+   * subaccount with no label never matches, so `filteredRank` is then its rank within the label,
+   * or null when it carries another label or none. Omit it to apply no trading-style filter.
+   */
+  tradingStyle?: NuanzeTradingStyle;
 }
 
 /**
@@ -338,7 +353,8 @@ export interface GetNuanzeSubaccountLeaderboardPositionResponse {
   timeframe: NuanzeLeaderboardTimeframe;
   /**
    * Rank within the filter-defined population. Null when the source row is absent or when the
-   * existing row is excluded by the active privacy, trading, or username-claim filters.
+   * existing row is excluded by the active privacy, trading, username-claim, or trading-style
+   * filters.
    */
   filteredRank: number | null;
   /**
@@ -414,6 +430,19 @@ export interface GetNuanzeSubaccountStatsResponse {
   longShortBias: NuanzeSubaccountLongShortBias;
   /** Top perp market by fill count in the window. Null when no activity row. */
   mostTradedMarket: NuanzeSubaccountMostTradedMarket | null;
+  /**
+   * Trading-style label of the subaccount, from how long it held its perpetual positions over the
+   * last 90 days. Not scoped to `timeframe`. Null when no label applies: fewer than 5 counted
+   * positions, or no close in the last 30 days and no open position. Recomputed about every six
+   * hours.
+   */
+  tradingStyle: NuanzeTradingStyle | null;
+  /**
+   * The counts behind `tradingStyle`, not scoped to `timeframe`. Null when the subaccount held no
+   * perpetual position in the label's window, and `tradingStyle` is then null too. Present with a
+   * null `tradingStyle` when the subaccount has positions but no label applies.
+   */
+  tradingStyleBreakdown: NuanzeTradingStyleBreakdown | null;
   /** When the response was generated, as a UTC ISO 8601 string. */
   asOf: string;
 }
@@ -601,12 +630,22 @@ export interface GetNuanzeWalletSummaryResponse {
   windowVolume: BigNumber;
   /** Lifetime trade count. */
   totalTrades: number;
-  /** Close-derived win count. */
+  /** Lifetime close-derived win count. */
   wins: number;
-  /** Close-derived loss count. */
+  /** Lifetime close-derived loss count. */
   losses: number;
-  /** Win rate, or null when there are no closed trades. */
+  /** Lifetime win rate, or null when there are no closed trades. */
   winRate: BigNumber | null;
+  /**
+   * Close-derived win count over `pnlWindow`, counted over whole calendar days with the bound the
+   * leaderboards use (`24h` is today plus yesterday, `7d` today plus the seven days before it), so
+   * it agrees with the leaderboard row for the same timeframe.
+   */
+  windowWins: number;
+  /** Close-derived loss count over `pnlWindow`, with the same day bounds as `windowWins`. */
+  windowLosses: number;
+  /** Win rate over `pnlWindow`, or null when the window holds no decided close. */
+  windowWinRate: BigNumber | null;
   /** Latest snapshot time as a UTC ISO 8601 string. */
   snapshotAt: string;
   /** Whether the window has full historical coverage. */

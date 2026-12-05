@@ -14,6 +14,7 @@ import {
   NuanzePointsTier,
   NuanzePositionSide,
   NuanzeTradeSide,
+  NuanzeTradingStyle,
 } from './clientModelTypes';
 
 /**
@@ -199,6 +200,7 @@ export interface NuanzeServerFollowedLeaderboardItem {
   filteredRank: number | null;
   volume: string | null;
   pointsTier: NuanzePointsTier | null;
+  tradingStyle: NuanzeTradingStyle | null;
 }
 
 /**
@@ -220,6 +222,7 @@ export interface NuanzeServerSubaccountLeaderboardItem {
   filteredRank: number | null;
   volume: string | null;
   pointsTier: NuanzePointsTier | null;
+  tradingStyle: NuanzeTradingStyle | null;
 }
 
 /**
@@ -346,6 +349,7 @@ export interface NuanzeServerMarketPosition {
   leverage: string | null;
   positionId: string | null;
   openedAt: string | null;
+  tradingStyle: NuanzeTradingStyle | null;
 }
 
 /**
