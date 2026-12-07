@@ -22,4 +22,14 @@ export class PerpQueryAPI extends BaseNadoAPI {
   ) {
     return this.context.indexerClient.getMultiProductPerpPrices(params);
   }
+
+  /**
+   * Same as getMultiProductPerpPrices, served from the archive's price cache; cheap to poll frequently
+   * @param params
+   */
+  async getCachedMultiProductPerpPrices(
+    params: GetIndexerMultiProductPerpPricesParams,
+  ) {
+    return this.context.indexerClient.getCachedMultiProductPerpPrices(params);
+  }
 }

@@ -30,6 +30,7 @@ import {
   IndexerMarketSnapshot,
   IndexerMatchEventBalances,
   IndexerNlpSnapshot,
+  IndexerOraclePrice,
   IndexerOrder,
   IndexerPerpBalance,
   IndexerPerpPrices,
@@ -49,6 +50,7 @@ import {
   IndexerServerMarketSnapshot,
   IndexerServerMatchEventBalances,
   IndexerServerNlpSnapshot,
+  IndexerServerOraclePrice,
   IndexerServerOrder,
   IndexerServerPerpPrices,
   IndexerServerPortfolioCalendarDay,
@@ -276,6 +278,16 @@ export function mapIndexerPerpPrices(
     markPrice: removeDecimals(perpPrices.mark_price_x18),
     updateTime: toBigNumber(perpPrices.update_time),
     productId: perpPrices.product_id,
+  };
+}
+
+export function mapIndexerOraclePrice(
+  price: IndexerServerOraclePrice,
+): IndexerOraclePrice {
+  return {
+    oraclePrice: removeDecimals(price.oracle_price_x18),
+    updateTime: toBigNumber(price.update_time),
+    productId: price.product_id,
   };
 }
 
