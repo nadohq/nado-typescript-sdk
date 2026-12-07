@@ -1,8 +1,10 @@
 import {
   GetNuanzeSubaccountStatsResponse,
   NUANZE_LEADERBOARD_TIMEFRAMES,
+  NUANZE_TRADING_STYLES,
   NuanzeServerFailureError,
   NuanzeSubaccountCloseTrade,
+  NuanzeTradingStyleBreakdown,
 } from '@nadohq/nuanze-client';
 import BigNumber from 'bignumber.js';
 import assert from 'node:assert/strict';
@@ -74,6 +76,63 @@ void describe(
         response.windowVolume.eq(ranked.volume),
         'windowVolume should match the leaderboard row volume',
       );
+    });
+
+    void test('returns the trading style with the hold-time counts behind it', async (context) => {
+      const collection = await ctx.nuanze.getSubaccountLeaderboard({
+        timeframe: '30d',
+        limit: 50,
+      });
+      const labelled = collection.items.find(
+        (item) => item.tradingStyle !== null,
+      );
+      if (!labelled?.tradingStyle) {
+        context.skip('no subaccount on the first page carries a trading style');
+        return;
+      }
+
+      // The label covers its own 90-day window, so it must not follow `timeframe`.
+      const [day, allTime] = await Promise.all([
+        ctx.nuanze.getSubaccountStats({
+          subaccountHex: labelled.subaccountHex,
+          timeframe: '24h',
+        }),
+        ctx.nuanze.getSubaccountStats({
+          subaccountHex: labelled.subaccountHex,
+          timeframe: 'all',
+        }),
+      ]);
+      debugPrint('Subaccount trading style', {
+        tradingStyle: day.tradingStyle,
+        tradingStyleBreakdown: day.tradingStyleBreakdown,
+      });
+
+      for (const response of [day, allTime]) {
+        assertSubaccountStatsResponseShape(response);
+        assert.equal(
+          response.tradingStyle,
+          labelled.tradingStyle,
+          'tradingStyle should match the leaderboard row',
+        );
+        assert.ok(
+          response.tradingStyleBreakdown,
+          'a labelled subaccount should have a breakdown',
+        );
+        assert.ok(
+          response.tradingStyleBreakdown.positionsCounted >= 5,
+          'a label needs at least 5 counted positions',
+        );
+      }
+      // Compared only within one recompute: the counts advance about every six hours.
+      if (
+        day.tradingStyleBreakdown?.asOf === allTime.tradingStyleBreakdown?.asOf
+      ) {
+        assert.deepEqual(
+          day.tradingStyleBreakdown,
+          allTime.tradingStyleBreakdown,
+          'the breakdown should not depend on timeframe',
+        );
+      }
     });
 
     void test('rejects malformed and unknown subaccount identifiers', async () => {
@@ -197,6 +256,26 @@ function assertSubaccountStatsResponseShape(
     );
   }
 
+  if (response.tradingStyle !== null) {
+    assertEnumMember(
+      response.tradingStyle,
+      NUANZE_TRADING_STYLES,
+      'tradingStyle',
+    );
+  }
+  if (response.tradingStyleBreakdown === null) {
+    assert.equal(
+      response.tradingStyle,
+      null,
+      'tradingStyle should be null without a breakdown',
+    );
+  } else {
+    assertTradingStyleBreakdownShape(
+      response.tradingStyleBreakdown,
+      'tradingStyleBreakdown',
+    );
+  }
+
   if (response.mostTradedMarket !== null) {
     assertNonNegativeInteger(
       response.mostTradedMarket.productId,
@@ -215,6 +294,62 @@ function assertSubaccountStatsResponseShape(
       'mostTradedMarket.volume',
     );
   }
+}
+
+/**
+ * Hold-time buckets are contiguous from zero, the last one is open-ended, and their positions add
+ * up to `positionsCounted`.
+ */
+function assertTradingStyleBreakdownShape(
+  breakdown: NuanzeTradingStyleBreakdown,
+  label: string,
+): void {
+  assertNonNegativeInteger(breakdown.windowDays, `${label}.windowDays`);
+  assert.ok(breakdown.windowDays >= 1, `${label}.windowDays should be >= 1`);
+  assertNonNegativeInteger(
+    breakdown.positionsCounted,
+    `${label}.positionsCounted`,
+  );
+  assert.match(breakdown.asOf, ISO_UTC, `${label}.asOf`);
+
+  const buckets = breakdown.holdTimeBuckets;
+  assert.ok(buckets.length > 0, `${label}.holdTimeBuckets should not be empty`);
+  let expectedMinSeconds = 0;
+  let positions = 0;
+  for (const [index, bucket] of buckets.entries()) {
+    const bucketLabel = `${label}.holdTimeBuckets[${index}]`;
+    assertNonNegativeInteger(bucket.minSeconds, `${bucketLabel}.minSeconds`);
+    assertNonNegativeInteger(bucket.positions, `${bucketLabel}.positions`);
+    assert.equal(
+      bucket.minSeconds,
+      expectedMinSeconds,
+      `${bucketLabel}.minSeconds should continue the previous bucket`,
+    );
+    if (index === buckets.length - 1) {
+      assert.equal(
+        bucket.maxSeconds,
+        null,
+        `${bucketLabel}.maxSeconds should be open-ended`,
+      );
+    } else {
+      assert.ok(
+        bucket.maxSeconds !== null,
+        `${bucketLabel}.maxSeconds should be set`,
+      );
+      assertNonNegativeInteger(bucket.maxSeconds, `${bucketLabel}.maxSeconds`);
+      assert.ok(
+        bucket.maxSeconds > bucket.minSeconds,
+        `${bucketLabel}.maxSeconds should exceed minSeconds`,
+      );
+      expectedMinSeconds = bucket.maxSeconds;
+    }
+    positions += bucket.positions;
+  }
+  assert.equal(
+    positions,
+    breakdown.positionsCounted,
+    `${label}.positionsCounted should be the sum of the buckets`,
+  );
 }
 
 function assertCloseTradeShape(
