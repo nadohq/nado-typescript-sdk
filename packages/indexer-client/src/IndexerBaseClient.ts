@@ -36,6 +36,7 @@ import {
   mapIndexerMarketSnapshot,
   mapIndexerMatchEventBalances,
   mapIndexerNlpSnapshot,
+  mapIndexerOraclePrice,
   mapIndexerOrder,
   mapIndexerPerpPrices,
   mapIndexerPortfolio,
@@ -131,7 +132,6 @@ import {
   GetIndexerXPointsResponse,
   IndexerEventWithTx,
   IndexerMatchEvent,
-  IndexerOraclePrice,
   IndexerServerEventsParams,
   IndexerServerFailureError,
   IndexerServerQueryRequestByType,
@@ -435,13 +435,35 @@ export class IndexerBaseClient {
       product_ids: params.productIds,
     });
 
-    return baseResponse.prices.map((price): IndexerOraclePrice => {
-      return {
-        oraclePrice: removeDecimals(price.oracle_price_x18),
-        updateTime: toBigNumber(price.update_time),
-        productId: price.product_id,
-      };
+    return baseResponse.prices.map(mapIndexerOraclePrice);
+  }
+
+  /**
+   * Same as getMultiProductPerpPrices, served from the archive's price cache; cheap to poll frequently
+   * @param params
+   */
+  async getCachedMultiProductPerpPrices(
+    params: GetIndexerMultiProductPerpPricesParams,
+  ): Promise<GetIndexerMultiProductPerpPricesResponse> {
+    const baseResponse = await this.query('cached_perp_prices', {
+      product_ids: params.productIds,
     });
+
+    return mapValues(baseResponse, mapIndexerPerpPrices);
+  }
+
+  /**
+   * Same as getOraclePrices, served from the archive's price cache; cheap to poll frequently
+   * @param params
+   */
+  async getCachedOraclePrices(
+    params: GetIndexerOraclePricesParams,
+  ): Promise<GetIndexerOraclePricesResponse> {
+    const baseResponse = await this.query('cached_oracle_prices', {
+      product_ids: params.productIds,
+    });
+
+    return baseResponse.prices.map(mapIndexerOraclePrice);
   }
 
   /**

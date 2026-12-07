@@ -301,6 +301,8 @@ export interface IndexerServerCashIncentivesParams {
 export interface IndexerServerQueryRequestByType {
   account_snapshots: IndexerServerMultiSubaccountSnapshotsParams;
   backlog: Record<string, never>;
+  cached_oracle_prices: IndexerServerOraclePricesParams;
+  cached_perp_prices: IndexerServerPerpPricesParams;
   candlesticks: IndexerServerCandlesticksParams;
   direct_deposit_address: IndexerServerDDAQueryParams;
   edge_candlesticks: IndexerEdgeServerCandlesticksParams;
@@ -787,6 +789,8 @@ export interface IndexerServerSocialAccountsBatchResponse {
 export interface IndexerServerQueryResponseByType {
   account_snapshots: IndexerServerMultiSubaccountSnapshotsResponse;
   backlog: IndexerServerBacklogResponse;
+  cached_oracle_prices: IndexerServerOraclePricesResponse;
+  cached_perp_prices: IndexerServerPerpPricesResponse;
   candlesticks: IndexerServerCandlesticksResponse;
   direct_deposit_address: IndexerServerDDAResponse;
   edge_candlesticks: IndexerEdgeServerCandlesticksResponse;
