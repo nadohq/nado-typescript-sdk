@@ -68,10 +68,7 @@ export const MOBILE_ERROR_CODES = {
   INVALID_SOCIAL_FEED_PARAMS: 6310,
   /** Session, credential, viewing account, cursor, source, Tips capability, or viewport mismatch; also a request sequence or viewport revision rollback. */
   SOCIAL_FEED_SESSION_MISMATCH: 6311,
-  /**
-   * Reading session expired or invalidated, including changed thread group membership. Discard the session and
-   * cursors. Without distinct viewer-token errors, this can also mean the viewer token expired.
-   */
+  /** Reading session expired or invalidated, including changed thread group membership; discard the session and cursors. */
   SOCIAL_FEED_SESSION_EXPIRED: 6312,
   /** Content does not exist or is not currently accessible. */
   SOCIAL_FEED_CONTENT_UNAVAILABLE: 6313,

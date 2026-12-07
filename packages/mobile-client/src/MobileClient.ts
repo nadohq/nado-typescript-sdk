@@ -221,8 +221,6 @@ import {
   isMobileServerSuccessResponse,
 } from './utils/serverResponseGuards';
 
-const FEED_ERROR_CODE_HEADERS = { 'x-nado-feed-error-codes': '2' };
-
 /**
  * Options for constructing a {@link MobileClient}.
  */
@@ -264,10 +262,7 @@ export class MobileClient {
       withCredentials: true,
       // We have custom logic to validate response status and create an appropriate error
       validateStatus: () => true,
-      headers: {
-        ...getNadoClientTypeHeaders(opts.clientType),
-        ...FEED_ERROR_CODE_HEADERS,
-      },
+      headers: getNadoClientTypeHeaders(opts.clientType),
     });
   }
 
@@ -813,7 +808,6 @@ export class MobileClient {
       headers: {
         'x-feed-session-id': params.sessionId,
         'x-feed-viewer-token': params.viewerToken,
-        ...FEED_ERROR_CODE_HEADERS,
       },
     };
   }
