@@ -221,6 +221,8 @@ import {
   isMobileServerSuccessResponse,
 } from './utils/serverResponseGuards';
 
+const FEED_ERROR_CODE_HEADERS = { 'x-nado-feed-error-codes': '2' };
+
 /**
  * Options for constructing a {@link MobileClient}.
  */
@@ -245,11 +247,6 @@ export interface MobileClientOpts {
    * If provided, identifies the calling client, sent as a header with every request.
    */
   clientType?: string;
-  /**
-   * Opts into a distinct error code for expired Feed viewer tokens. Defaults to false.
-   * Older servers can still return the read-session expiry code for either case.
-   */
-  distinctFeedViewerTokenExpiry?: boolean;
 }
 
 /**
@@ -260,20 +257,16 @@ export interface MobileClientOpts {
 export class MobileClient {
   readonly opts: MobileClientOpts;
   readonly axiosInstance: AxiosInstance;
-  private readonly feedErrorCodeHeaders: Record<string, string>;
 
   constructor(opts: MobileClientOpts) {
     this.opts = opts;
-    this.feedErrorCodeHeaders = opts.distinctFeedViewerTokenExpiry
-      ? { 'x-nado-feed-error-codes': '2' }
-      : {};
     this.axiosInstance = axios.create({
       withCredentials: true,
       // We have custom logic to validate response status and create an appropriate error
       validateStatus: () => true,
       headers: {
         ...getNadoClientTypeHeaders(opts.clientType),
-        ...this.feedErrorCodeHeaders,
+        ...FEED_ERROR_CODE_HEADERS,
       },
     });
   }
@@ -818,7 +811,7 @@ export class MobileClient {
       headers: {
         'x-feed-session-id': params.sessionId,
         'x-feed-viewer-token': params.viewerToken,
-        ...this.feedErrorCodeHeaders,
+        ...FEED_ERROR_CODE_HEADERS,
       },
     };
   }

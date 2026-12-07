@@ -174,11 +174,10 @@ account's own hidden content under `account_view`; the viewing account is not pr
 Prices are decimal `BigNumber` values; quantities, notionals, and PnL retain x18 units. See method and
 parameter JSDoc for session and polling rules.
 
-Set `distinctFeedViewerTokenExpiry: true` when creating a `MobileClient` or calling `createNadoClient`
-to request HTTP 410 with `SOCIAL_FEED_VIEWER_TOKEN_EXPIRED` (6330) for expired viewer tokens. On that
-error, discard the token and obtain a new one before restarting the read. Expired read sessions
-still return `SOCIAL_FEED_SESSION_EXPIRED` (6312). Clients can still receive 6312 for either case when
-using an older server or leaving the option unset, so keep the existing recovery path for that code.
+Mobile requests send the `x-nado-feed-error-codes: 2` header. A server that supports it returns HTTP 410
+with `SOCIAL_FEED_VIEWER_TOKEN_EXPIRED` (6330) for expired viewer tokens. On that error, obtain a new
+token before restarting the read. Expired read sessions return `SOCIAL_FEED_SESSION_EXPIRED` (6312).
+Older servers can still return 6312 for both cases.
 
 Feed lists and item details expose `capabilities.canTip` using the existing request parameters. Show
 the tip button only when it is exactly `true` and the author wallet differs from the connected wallet

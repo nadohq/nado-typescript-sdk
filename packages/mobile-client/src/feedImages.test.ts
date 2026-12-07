@@ -25,6 +25,7 @@ function mockImageClient(data: ArrayBuffer | Uint8Array, status = 200) {
     expect(config.responseType).toBe('arraybuffer');
     expect(config.headers.get('x-feed-session-id')).toBe(session.sessionId);
     expect(config.headers.get('x-feed-viewer-token')).toBe(session.viewerToken);
+    expect(config.headers.get('x-nado-feed-error-codes')).toBe('2');
     return Promise.resolve({
       data,
       status,
@@ -55,6 +56,7 @@ describe('[mobile-client]: feed image reads', () => {
       headers: {
         'x-feed-session-id': session.sessionId,
         'x-feed-viewer-token': session.viewerToken,
+        'x-nado-feed-error-codes': '2',
       },
     });
     expect(get).not.toHaveBeenCalled();
