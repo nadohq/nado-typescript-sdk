@@ -669,10 +669,15 @@ void describe(
           ...session,
           path: `/v1/mobile/feed/${resource}/${randomUUID()}/standard`,
         });
-        assert.deepEqual(request.headers, {
-          'x-feed-session-id': session.sessionId,
-          'x-feed-viewer-token': session.viewerToken,
-        });
+        assert.equal(request.headers['x-nado-feed-error-codes'], '2');
+        assert.ok(
+          request.headers['x-feed-session-id'] === session.sessionId,
+          'Expected the current Feed session in the image request',
+        );
+        assert.ok(
+          request.headers['x-feed-viewer-token'] === session.viewerToken,
+          'Expected the current viewer token in the image request',
+        );
         const response = await axios.get<MobileServerFailureResponse>(
           request.url,
           {
