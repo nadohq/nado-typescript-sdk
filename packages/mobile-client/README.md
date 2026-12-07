@@ -177,7 +177,6 @@ parameter JSDoc for session and polling rules.
 Mobile requests send the `x-nado-feed-error-codes: 2` header. A server that supports it returns HTTP 410
 with `SOCIAL_FEED_VIEWER_TOKEN_EXPIRED` (6330) for expired viewer tokens. On that error, obtain a new
 token before restarting the read. Expired read sessions return `SOCIAL_FEED_SESSION_EXPIRED` (6312).
-Older servers can still return 6312 for both cases.
 
 Feed lists and item details expose `capabilities.canTip` using the existing request parameters. Show
 the tip button only when it is exactly `true` and the author wallet differs from the connected wallet
