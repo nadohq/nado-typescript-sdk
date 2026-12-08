@@ -432,7 +432,8 @@ export class MobileClient {
    * Fetches chronological For You recommendations with server-side author/thread constraints.
    * Includes public Tips by default. Market or minimum-notional filters exclude Tips.
    * Always public, with optional viewAs for relationship state. Preserve the session, viewAs, filters, and limit
-   * when paging, including through empty pages with a nextCursor. A 6312 error requires a refresh.
+   * when paging, including through empty pages with a nextCursor. Reopen the read session on 6312.
+   * On 6330, obtain a new viewer token before reopening the session.
    * @param params - Filters, pagination, optional viewing account, and browser credential; no signing identity.
    * @returns A fixed-session page with its ranking version and new-content watermark.
    * @throws {MobileServerFailureError} On invalid parameters, session mismatch/expiry, or unavailable data.
@@ -592,7 +593,8 @@ export class MobileClient {
    * if the item version is unchanged.
    * Null clears only nullable fields. On reset, an omitted publicTipTotal clears its prior display value;
    * other omitted fields remain unchanged. Retain a Tip's immutable payment identifiers and amount.
-   * Stop polling off-screen and refresh on error 6312.
+   * Stop polling off-screen. Reopen the read session on 6312.
+   * On 6330, obtain a new viewer token before reopening the session.
    * @param params - Session, visible IDs, update baseline, sequence, and matching read identity.
    * @returns Item/position patches, revoked targets, and a new-content hint.
    * @throws {MobileServerFailureError} On invalid or unauthorized targets, session expiry, or unavailable data.

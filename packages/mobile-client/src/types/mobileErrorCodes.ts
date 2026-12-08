@@ -98,6 +98,8 @@ export const MOBILE_ERROR_CODES = {
   INVALID_SOCIAL_FEED_IMAGE: 6326,
   /** Initial history/thoughts directory exceeds 4 MiB; do not automatically retry the same query. */
   SOCIAL_FEED_HISTORY_TOO_LARGE: 6328,
+  /** The Feed viewer token expired. Discard the token and obtain a new one before restarting the read. */
+  SOCIAL_FEED_VIEWER_TOKEN_EXPIRED: 6330,
   /** Attribution digests are empty, over 50 or repeated, or the item ID is not a lowercase UUID. */
   INVALID_ORDER_ATTRIBUTION: 6500,
   /** Invalid Tip fields, withdrawal values, configured background, recipient DDA, or confirmed fee cap. */
