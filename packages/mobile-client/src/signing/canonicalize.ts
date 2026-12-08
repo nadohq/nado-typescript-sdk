@@ -111,6 +111,8 @@ export function canonicalizeMobileInner(
       };
     case 'creator_earnings_summary':
       return { type: inner.type };
+    case 'claim_creator_earnings':
+      return { type: inner.type, claim_id: inner.claim_id };
     case 'notification_inbox_v2':
       return {
         type: inner.type,

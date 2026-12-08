@@ -20,6 +20,8 @@ import {
   MobileAvatarPreset,
   MobileAvatarSelection,
   MobileAvatarUpload,
+  MobileCreatorActiveClaim,
+  MobileCreatorClaim,
   MobileCreatorEarningsSummary,
   MobileFeedPage,
   MobileFeedTrade,
@@ -137,6 +139,8 @@ import {
 import {
   MobileServerAvatarPreset,
   MobileServerAvatarSelection,
+  MobileServerCreatorActiveClaim,
+  MobileServerCreatorClaim,
   MobileServerFeedTrade,
   MobileServerFollowSummary,
   MobileServerIdentitySummary,
@@ -502,6 +506,41 @@ export function mapMobileCreatorEarningsSummary(
     creatorRateEndsAtMs: server.creator_rate_ends_at_ms,
     claimable: toBigNumber(server.claimable_x18),
     lifetime: toBigNumber(server.lifetime_x18),
+    paid: toBigNumber(server.paid_x18),
+    minClaim: toBigNumber(server.min_claim_x18),
+    activeClaim: server.active_claim
+      ? mapMobileCreatorActiveClaim(server.active_claim)
+      : null,
+  };
+}
+
+function mapMobileCreatorActiveClaim(
+  server: MobileServerCreatorActiveClaim,
+): MobileCreatorActiveClaim {
+  return {
+    claimId: server.claim_id,
+    status: server.status,
+    amount: toBigNumber(server.amount_x18),
+    txHash: server.tx_hash,
+  };
+}
+
+/** Maps one creator Payout Claim, retaining x18 amount units.
+ * @param server - Claim returned by `claim_creator_earnings`.
+ * @returns CamelCase claim with a BigNumber amount.
+ */
+export function mapMobileCreatorClaim(
+  server: MobileServerCreatorClaim,
+): MobileCreatorClaim {
+  return {
+    claimId: server.claim_id,
+    status: server.status,
+    amount: toBigNumber(server.amount_x18),
+    requestedAtMs: server.requested_at_ms,
+    paidAtMs: server.paid_at_ms,
+    creditedAtMs: server.credited_at_ms,
+    txHash: server.tx_hash,
+    failureReason: server.failure_reason,
   };
 }
 
