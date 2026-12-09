@@ -174,9 +174,10 @@ account's own hidden content under `account_view`; the viewing account is not pr
 Prices are decimal `BigNumber` values; quantities, notionals, and PnL retain x18 units. See method and
 parameter JSDoc for session and polling rules.
 
-HTTP 410 with `SOCIAL_FEED_VIEWER_TOKEN_EXPIRED` (6330) means the viewer token expired. Obtain a new
-token before restarting the read. On HTTP 410 with `SOCIAL_FEED_SESSION_EXPIRED` (6312), reopen the
-read session with the existing viewer token.
+HTTP 410 with `SOCIAL_FEED_SESSION_EXPIRED` (6312) means the reading session or viewer token is
+no longer valid. Open a new session with the current token and omit the old session ID and cursors.
+A fresh read replaces a lost or expired token. Use the returned `readSession.viewerToken` for
+subsequent reads and reports.
 
 Feed lists and item details expose `capabilities.canTip` using the existing request parameters. Show
 the tip button only when it is exactly `true` and the author wallet differs from the connected wallet
@@ -359,7 +360,6 @@ Thoughts sessions cannot be exchanged with history/feed sessions. New eligible c
 Fully delivered items support existing detail, drawing, image, and update APIs with the returned session.
 A 6328 error means the initial directory exceeded capacity; do not automatically retry the same query.
 A 6312 error requires a fresh session. Neither condition represents a successfully truncated result.
-On 6330, obtain a new viewer token before reopening the session.
 
 #### Position ROI and funding
 
@@ -400,6 +400,7 @@ await mobile.recordFeedViews({ itemIds: [anotherPostId], viewerToken: page.readS
 This operation is **not idempotent**: retrying after an uncertain network failure may count twice.
 The SDK does not automatically retry. Read current counts from `interaction.viewCount` in details,
 comment groups and their `replies`, previews, or session updates; the report returns no per-item counts.
+On 6312, use the token from a fresh read for subsequent reports.
 
 `setPositionPresence` still requires reading-session credentials and a page-scoped `viewSessionId`.
 Pagination, updates, and protected image reads also keep their existing session rules. Fetch uploaded
@@ -609,7 +610,7 @@ version 1. Push eligibility requires both a declared type and route; Inbox filte
 For a `tip_thread` route with an `originPostId`, open that root with
 `anchorTipItemId: route.feedItemId`, then find any `replyItemId` inside the group. On original 6313 or
 Tip anchor 6318, try an independent thread rooted at `feedItemId`, optionally with `anchorReplyId`.
-On 6312, reopen the session and retry the original target. On 6330, first obtain a new viewer token.
+On 6312, open a fresh session for the original target and use the returned viewer token.
 `feed_thread` uses `rootItemId` and optional `replyItemId` as `anchorReplyId`. Show unavailable
 content when the target cannot be read.
 Tip receipt read state, Inbox read state, and push delivery are independent.
