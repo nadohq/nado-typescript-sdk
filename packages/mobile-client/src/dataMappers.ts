@@ -95,6 +95,7 @@ import {
   MobileSocialFeedReadSession,
   MobileSocialFeedReply,
   MobileSocialFeedRoiBasis,
+  MobileSocialFeedSessionReadParams,
   MobileSocialFeedThreadGroup,
   MobileSocialFeedTimelineEntry,
   MobileSocialFeedTip,
@@ -233,6 +234,7 @@ import {
   MobileServerSearchProfilesRequest,
   MobileServerSocialFeedListParams,
   MobileServerSocialFeedReadParams,
+  MobileServerSocialFeedSessionReadParams,
 } from './types/serverRequestTypes';
 
 /** Maps a position lookup payload to its client-side lifecycle UUID. */
@@ -1245,6 +1247,9 @@ export function mapMobileSocialFeedReadSession(
     expiresAtMs: server.expires_at_ms,
     updateCursor: server.update_cursor,
     viewerToken: server.viewer_token,
+    ...(server.viewer_credential === undefined
+      ? {}
+      : { viewerCredential: server.viewer_credential }),
   };
 }
 
@@ -1479,6 +1484,18 @@ export function mapMobileSocialFeedReadParamsToServer(
     view_as:
       params.viewAs === undefined ? undefined : subaccountToHex(params.viewAs),
     viewer_token: params.viewerToken,
+  };
+}
+
+/** Preserves an explicitly empty opt-in when serializing a fresh session read. */
+export function mapMobileSocialFeedSessionReadParamsToServer(
+  params: MobileSocialFeedSessionReadParams,
+): MobileServerSocialFeedSessionReadParams {
+  return {
+    ...mapMobileSocialFeedReadParamsToServer(params),
+    ...(params.viewerResume === undefined
+      ? {}
+      : { viewer_resume: { credential: params.viewerResume.credential } }),
   };
 }
 

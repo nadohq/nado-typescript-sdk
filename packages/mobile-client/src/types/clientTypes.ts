@@ -1295,8 +1295,10 @@ export interface MobileSocialFeedReadSession {
   expiresAtMs: number;
   /** Initial update baseline, distinct from the page cursor. */
   updateCursor: string | null;
-  /** Credential for this reading session. Do not log or cache publicly. */
+  /** Stable viewer token for opted-in fresh reads, or the session credential on legacy reads. Do not log. */
   viewerToken: string;
+  /** Bearer for this viewer scope when the fresh read opted in. Use as viewerToken on bound reads and reports. */
+  viewerCredential?: string;
 }
 
 /** Fixed-window list response; an empty page can still have a next cursor. */
@@ -1425,6 +1427,18 @@ export interface MobileSocialFeedReadParams {
   viewerToken?: string;
 }
 
+/** Viewing context for operations that can open a new reading session. */
+export interface MobileSocialFeedSessionReadParams extends MobileSocialFeedReadParams {
+  /**
+   * Only for a fresh read without a session ID. An empty object opts in to a stable viewer token.
+   * Pass that token as viewerToken to resume, or omit it to obtain a new one.
+   */
+  viewerResume?: {
+    /** Previously issued bearer. A live legacy bearer can also be used to obtain the first stable token. */
+    credential?: string;
+  };
+}
+
 /** Filters and fixed-session pagination common to all six social feed lists. */
 export interface MobileSocialFeedListParams {
   /** OR-ed content filters; empty or omitted means all. */
@@ -1441,7 +1455,7 @@ export interface MobileSocialFeedListParams {
 
 /** Common filters and viewing context for main feeds and author feeds. */
 export interface MobileSocialFeedCategorizedParams
-  extends MobileSocialFeedListParams, MobileSocialFeedReadParams {
+  extends MobileSocialFeedListParams, MobileSocialFeedSessionReadParams {
   /** Omit to include all market categories. */
   marketCategory?: MobileSocialFeedMarketCategory;
 }
@@ -1466,20 +1480,20 @@ export type GetMobileProfileFeedParams = MobileSocialFeedCategorizedParams & {
 
 /** Market list request; marketCategory is not accepted. */
 export type GetMobileMarketFeedParams = MobileSocialFeedListParams &
-  MobileSocialFeedReadParams & {
+  MobileSocialFeedSessionReadParams & {
     /** Non-negative target product ID. */
     productId: number;
   };
 
 /** Published content in a lifecycle, not the complete position history. */
 export type GetMobilePositionFeedParams = MobileSocialFeedListParams &
-  MobileSocialFeedReadParams & {
+  MobileSocialFeedSessionReadParams & {
     /** Target position UUID. */
     positionId: string;
   };
 
 /** Item request; omit sessionId to create an item reading session directly. */
-export type GetMobileFeedItemParams = MobileSocialFeedReadParams &
+export type GetMobileFeedItemParams = MobileSocialFeedSessionReadParams &
   (
     | {
         /** Public Feed item UUID; cannot be combined with tipId. */
@@ -1962,7 +1976,7 @@ export interface GetMobileFeedChartDrawingParams extends MobileSocialFeedReadPar
 }
 
 /** Thread parameters; cursor, anchorReplyId, and anchorTipItemId are mutually exclusive. */
-export type GetMobileFeedCommentsParams = MobileSocialFeedReadParams & {
+export type GetMobileFeedCommentsParams = MobileSocialFeedSessionReadParams & {
   /** Root post or standalone Tip's public Feed UUID. */
   rootItemId: string;
   /** Top-level group count, 1-50; defaults to 20. Descendants do not consume the limit. */
@@ -2061,7 +2075,7 @@ export interface MobileRecordFeedViewsParams {
 }
 
 /** Parameters for full position history, not just published feed items. */
-export interface GetMobilePositionHistoryParams extends MobileSocialFeedReadParams {
+export interface GetMobilePositionHistoryParams extends MobileSocialFeedSessionReadParams {
   /** Lifecycle UUID. */
   positionId: string;
   /** Only published takes when true; defaults to false. */
@@ -2075,13 +2089,13 @@ export interface GetMobilePositionHistoryParams extends MobileSocialFeedReadPara
 }
 
 /** Parameters for the most recent 500 actions, without pagination or authored content. */
-export interface GetMobilePositionHistoryAllParams extends MobileSocialFeedReadParams {
+export interface GetMobilePositionHistoryAllParams extends MobileSocialFeedSessionReadParams {
   /** Lifecycle UUID. */
   positionId: string;
 }
 
 /** Parameters for published position thoughts containing both nonblank text and a saved drawing. */
-export interface GetMobilePositionThoughtsParams extends MobileSocialFeedReadParams {
+export interface GetMobilePositionThoughtsParams extends MobileSocialFeedSessionReadParams {
   /** Lifecycle UUID; reopening a position creates a different lifecycle. */
   positionId: string;
   /** Page size, 1-50; defaults to 20 and must remain unchanged across pages. */

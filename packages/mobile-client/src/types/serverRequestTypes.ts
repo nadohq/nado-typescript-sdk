@@ -153,6 +153,15 @@ export interface MobileServerSocialFeedReadParams {
   viewer_token?: string;
 }
 
+/** Wire viewing context for operations that can open a new reading session. */
+export interface MobileServerSocialFeedSessionReadParams extends MobileServerSocialFeedReadParams {
+  /** Opt in to a stable viewer token on a fresh read. Rejects use with a session ID. */
+  viewer_resume?: {
+    /** Current viewer bearer, if available. */
+    credential?: string;
+  };
+}
+
 /** Position lookup key sent to the service. */
 export interface MobileServerPositionLookupKey extends Omit<
   MobileServerPublicQueryRequestByType['position_lookup'],
@@ -221,7 +230,7 @@ export interface MobileServerPublicQueryRequestByType {
     session_id?: string;
   };
   /** Read or navigate a comment thread. */
-  feed_comments: MobileServerSocialFeedReadParams & {
+  feed_comments: MobileServerSocialFeedSessionReadParams & {
     /** Root post or standalone Tip's public Feed UUID. */
     root_item_id: string;
     /** Declare public Tip support; the SDK always sends true. */
@@ -238,7 +247,7 @@ export interface MobileServerPublicQueryRequestByType {
     session_id?: string;
   };
   /** Full lifecycle history rather than published feed items alone. */
-  position_history: MobileServerSocialFeedReadParams & {
+  position_history: MobileServerSocialFeedSessionReadParams & {
     /** Lifecycle UUID. */
     position_id: string;
     /** Filter to published takes. */
@@ -251,12 +260,12 @@ export interface MobileServerPublicQueryRequestByType {
     session_id?: string;
   };
   /** Recent actions only, capped at 500; creates a new session and does not paginate. */
-  position_history_all: MobileServerSocialFeedReadParams & {
+  position_history_all: MobileServerSocialFeedSessionReadParams & {
     /** Lifecycle UUID. */
     position_id: string;
   };
   /** Published nonblank text with a saved drawing, newest first by drawing creation time. */
-  position_thoughts: MobileServerSocialFeedReadParams & {
+  position_thoughts: MobileServerSocialFeedSessionReadParams & {
     /** Lifecycle UUID. */
     position_id: string;
     /** Page size, 1-50; defaults to 20 and must remain unchanged across pages. */
@@ -292,16 +301,16 @@ export interface MobileServerPublicQueryRequestByType {
   avatar_presets: Record<never, never>;
   /** Public recommendations with optional relationship perspective. */
   for_you_feed: MobileServerSocialFeedCategorizedParams &
-    MobileServerSocialFeedReadParams & {
+    MobileServerSocialFeedSessionReadParams & {
       /** Declare public Tip support; the SDK always sends true. */
       include_tips?: boolean;
     };
   /** Public content from qualified authors. */
   top_traders_feed: MobileServerSocialFeedCategorizedParams &
-    MobileServerSocialFeedReadParams;
+    MobileServerSocialFeedSessionReadParams;
   /** Content from followed authors; public Tips also qualify when their recipient is followed. */
   friends_feed: MobileServerSocialFeedCategorizedParams &
-    MobileServerSocialFeedReadParams & {
+    MobileServerSocialFeedSessionReadParams & {
       /** Declare public Tip support; the SDK always sends true. */
       include_tips?: boolean;
       /** Complete non-isolated identity subaccount; required on every request. */
@@ -309,24 +318,24 @@ export interface MobileServerPublicQueryRequestByType {
     };
   /** Author content visible to view_as; the target is separate from the viewing account. */
   profile_feed: MobileServerSocialFeedCategorizedParams &
-    MobileServerSocialFeedReadParams & {
+    MobileServerSocialFeedSessionReadParams & {
       /** Target author identity, independent of view_as. */
       subaccount: Hex;
     };
   /** Public market content. */
   market_feed: MobileServerSocialFeedListParams &
-    MobileServerSocialFeedReadParams & {
+    MobileServerSocialFeedSessionReadParams & {
       /** Target product. */
       product_id: number;
     };
   /** Published activity in one lifecycle, including hidden content owned by view_as. */
   position_feed: MobileServerSocialFeedListParams &
-    MobileServerSocialFeedReadParams & {
+    MobileServerSocialFeedSessionReadParams & {
       /** Target position UUID. */
       position_id: string;
     };
   /** Item details visible to view_as, optionally reusing a reading session. */
-  feed_item: MobileServerSocialFeedReadParams & {
+  feed_item: MobileServerSocialFeedSessionReadParams & {
     /** Public Feed UUID; exactly one of item_id or tip_id must be supplied. */
     item_id?: string;
     /** Payment UUID resolving a public Tip; excludes item_id. */

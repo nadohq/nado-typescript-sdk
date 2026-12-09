@@ -7,6 +7,8 @@ import {
   mapMobileSocialFeedAuthor,
   mapMobileSocialFeedInteraction,
   mapMobileSocialFeedItemPatch,
+  mapMobileSocialFeedReadSession,
+  mapMobileSocialFeedSessionReadParamsToServer,
   mapMobileSocialFeedTopTradersPage,
   mapMobileSocialFeedTradeCard,
   mapMobileSocialFeedTradeRow,
@@ -22,6 +24,7 @@ import {
   MobileServerSocialFeedTradeCard,
   MobileServerSocialFeedTradeRow,
   MobileServerSocialFeedUpdatesResponse,
+  MobileSocialFeedSessionReadParams,
 } from './types';
 
 const itemId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -145,6 +148,46 @@ function mockClient(data?: unknown, status = 200) {
   };
   return { client, requests };
 }
+
+describe('[mobile-client]: viewer resume', () => {
+  it('preserves the difference between legacy, empty opt-in, and resuming with a bearer', () => {
+    const toWire = (params: MobileSocialFeedSessionReadParams): unknown =>
+      JSON.parse(
+        JSON.stringify(mapMobileSocialFeedSessionReadParamsToServer(params)),
+      );
+
+    expect(toWire({ viewerToken: 'LegacyBearer' })).toEqual({
+      viewer_token: 'LegacyBearer',
+    });
+    expect(toWire({ viewerResume: {} })).toEqual({ viewer_resume: {} });
+    expect(toWire({ viewerResume: { credential: 'LegacyBearer' } })).toEqual({
+      viewer_resume: { credential: 'LegacyBearer' },
+    });
+    expect(
+      toWire({
+        viewerToken: 'StableViewer',
+        viewerResume: { credential: 'CurrentBearer' },
+      }),
+    ).toEqual({
+      viewer_token: 'StableViewer',
+      viewer_resume: { credential: 'CurrentBearer' },
+    });
+  });
+
+  it('keeps the returned bearer separate from the stable viewer token', () => {
+    const legacy = mapMobileSocialFeedReadSession(readSession);
+    expect(legacy.viewerToken).toBe('OpaqueViewer');
+    expect(legacy).not.toHaveProperty('viewerCredential');
+
+    const resumed = mapMobileSocialFeedReadSession({
+      ...readSession,
+      viewer_token: 'StableViewer',
+      viewer_credential: 'CurrentBearer',
+    });
+    expect(resumed.viewerToken).toBe('StableViewer');
+    expect(resumed.viewerCredential).toBe('CurrentBearer');
+  });
+});
 
 describe('[mobile-client]: social feed transport', () => {
   it.each(['none', 'owner', 'linked'] as const)(

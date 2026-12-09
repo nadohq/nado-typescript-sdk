@@ -297,6 +297,23 @@ A session opened by an older build with `include_tips` omitted or false may retu
 its page cursors, and its update cursor, then issue a fresh first read. A valid viewer token may be
 reused. The SDK does not automatically reopen the session or retry the old page.
 
+### Resuming a viewer on a fresh read
+
+On a service that supports viewer resume, pass `viewerResume: {}` on a fresh Feed list, item,
+comment, position history, or Thoughts read. Omit `sessionId` and any page cursor. The response
+includes a stable `readSession.viewerToken` and a separate `readSession.viewerCredential`.
+
+On the next fresh read, pass the stable token as `viewerToken` and the bearer as
+`viewerResume: { credential }`. A live bearer keeps its existing seen state. After the bearer
+expires, the server returns a new bearer and starts a fresh seen scope under the same stable token.
+To migrate a live legacy token, pass it as `viewerResume.credential` and omit `viewerToken`.
+
+Keep the pair from the latest accepted fresh read. Use its `viewerCredential` as the existing
+`viewerToken` argument for pagination, updates, protected images, presence, and view reports.
+Omit `viewerResume` on these requests and keep the original session ID where required.
+Legacy requests omit `viewerResume` and continue using `readSession.viewerToken` as the bearer.
+Keep both values private.
+
 ### Social feed values
 
 Each named social feed string union has a corresponding `MOBILE_SOCIAL_FEED_*` array for runtime

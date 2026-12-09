@@ -1017,8 +1017,10 @@ export interface MobileServerSocialFeedReadSession {
   expires_at_ms: number;
   /** Initial update baseline, distinct from the page cursor. */
   update_cursor: string | null;
-  /** Credential for this reading session. Do not log or cache publicly. */
+  /** Stable viewer token for opted-in fresh reads, or the session credential on legacy reads. Do not log. */
   viewer_token: string;
+  /** Bearer for the opted-in viewer scope. Use as viewer_token on bound reads and reports. */
+  viewer_credential?: string;
 }
 
 /** Mutable item fields. On reset, an omitted public_tip_total_x18 clears its prior display value. */

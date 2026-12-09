@@ -58,6 +58,7 @@ import {
   mapMobileSocialFeedPresence,
   mapMobileSocialFeedRankedPage,
   mapMobileSocialFeedReadParamsToServer,
+  mapMobileSocialFeedSessionReadParamsToServer,
   mapMobileSocialFeedTopTradersPage,
   mapMobileSocialFeedUpdates,
   mapMobileSocialFeedUploadedImage,
@@ -447,7 +448,7 @@ export class MobileClient {
       include_tips: true,
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     const data = await this.publicQuery(body);
     return mapMobileSocialFeedRankedPage(data);
@@ -468,7 +469,7 @@ export class MobileClient {
       type: 'top_traders_feed',
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     const data = await this.publicQuery(body);
     return mapMobileSocialFeedTopTradersPage(data);
@@ -484,13 +485,14 @@ export class MobileClient {
   async getFriendsFeed(
     params: GetMobileFriendsFeedParams,
   ): Promise<MobileSocialFeedRankedPage> {
+    const { viewAs, ...readParams } = params;
     const body: MobileServerPublicQueryRequest<'friends_feed'> = {
       type: 'friends_feed',
       include_tips: true,
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),
-      view_as: subaccountToHex(params.viewAs),
-      viewer_token: params.viewerToken,
+      ...mapMobileSocialFeedSessionReadParamsToServer(readParams),
+      view_as: subaccountToHex(viewAs),
     };
     const data = await this.publicQuery(body);
     return mapMobileSocialFeedRankedPage(data);
@@ -511,7 +513,7 @@ export class MobileClient {
       subaccount: subaccountToHex(params.subaccount),
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     const data = await this.publicQuery(body);
     return mapMobileSocialFeedPage(data);
@@ -531,7 +533,7 @@ export class MobileClient {
       type: 'market_feed',
       product_id: params.productId,
       ...mapMobileSocialFeedListParamsToServer(params),
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     const data = await this.publicQuery(body);
     return mapMobileSocialFeedPage(data);
@@ -552,7 +554,7 @@ export class MobileClient {
       type: 'position_feed',
       position_id: params.positionId,
       ...mapMobileSocialFeedListParamsToServer(params),
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     const data = await this.publicQuery(body);
     return mapMobileSocialFeedPage(data);
@@ -578,7 +580,7 @@ export class MobileClient {
       include_tips: true,
       comment_preview_limit: params.commentPreviewLimit,
       session_id: params.sessionId,
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     const data = await this.publicQuery(body);
     return mapMobileSocialFeedItemResponse(data);
@@ -852,7 +854,7 @@ export class MobileClient {
       include_tips: true,
       limit: params.limit,
       session_id: params.sessionId,
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     return mapMobileSocialFeedCommentsPage(await this.publicQuery(body));
   }
@@ -879,7 +881,7 @@ export class MobileClient {
       cursor: params.cursor,
       limit: params.limit,
       session_id: params.sessionId,
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     return mapMobileSocialFeedPositionHistory(await this.publicQuery(body));
   }
@@ -901,7 +903,7 @@ export class MobileClient {
     const body: MobileServerPublicQueryRequest<'position_history_all'> = {
       type: 'position_history_all',
       position_id: params.positionId,
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     return mapMobileSocialFeedPositionHistory(await this.publicQuery(body));
   }
@@ -927,7 +929,7 @@ export class MobileClient {
       limit: params.limit,
       session_id: params.sessionId,
       cursor: params.cursor,
-      ...mapMobileSocialFeedReadParamsToServer(params),
+      ...mapMobileSocialFeedSessionReadParamsToServer(params),
     };
     return mapMobileSocialFeedPositionThoughts(await this.publicQuery(body));
   }
