@@ -53,6 +53,10 @@ import { getExpiration } from '../utils/getExpiration';
 import { getMobileSignedParams } from '../utils/getMobileSignedParams';
 import { createTestContext } from '../utils/runWithContext';
 import {
+  assertMobileSocialFeedCompactCardTimestamp,
+  assertMobileSocialFeedOriginalTimestamps,
+} from '../utils/shapeAssertions';
+import {
   TEST_DELAYS,
   TEST_PRODUCT_IDS,
   TEST_SUBACCOUNT_NAME,
@@ -208,6 +212,7 @@ void describe(
       }
       const rootItemId = item.id;
       const detail = await mobile.getFeedItem({ itemId: rootItemId, viewAs });
+      assertMobileSocialFeedOriginalTimestamps(detail.item, 'detail.item');
       const session = getSessionParams(detail.readSession);
       const comments = await mobile.getFeedComments({
         rootItemId,
@@ -232,8 +237,10 @@ void describe(
       assert.ok(comments.comments.length <= 1);
       assert.ok(comments.totalCount >= comments.topLevelCount);
       for (const comment of comments.comments) {
+        assertMobileSocialFeedOriginalTimestamps(comment, 'comment');
         assert.ok(comment.kind === 'reply' || comment.kind === 'tip');
         if (comment.kind === 'reply') {
+          assert.equal(comment.original.createdAtMs, item.createdAtMs);
           assert.equal(comment.rootItemId, rootItemId);
           assert.equal(comment.replyToItemId, undefined);
           assert.equal(comment.replyToAuthor, null);
@@ -246,6 +253,11 @@ void describe(
         assert.ok(Array.isArray(comment.replies));
         const ancestors = new Set([comment.id]);
         for (const descendant of comment.replies) {
+          assertMobileSocialFeedOriginalTimestamps(descendant, 'descendant');
+          assert.equal(
+            descendant.original.createdAtMs,
+            comment.kind === 'tip' ? comment.createdAtMs : item.createdAtMs,
+          );
           assert.equal(descendant.kind, 'reply');
           assert.equal(
             descendant.rootItemId,
@@ -327,6 +339,17 @@ void describe(
         requestSeq: 1,
       });
       assert.equal(updates.newItemsCount, 0);
+      for (const patch of updates.itemPatches) {
+        if (patch.original != null) {
+          assertMobileSocialFeedCompactCardTimestamp(
+            patch.original,
+            'patch.original',
+          );
+          if (patch.original.id === rootItemId) {
+            assert.equal(patch.original.createdAtMs, item.createdAtMs);
+          }
+        }
+      }
     });
 
     void test('navigates full history, chart, updates, and per-page watcher leases', async (context) => {
@@ -425,6 +448,7 @@ void describe(
       assert.equal(thoughts.readSession.mode, 'position');
       assert.ok(thoughts.items.length <= 2);
       for (const thought of thoughts.items) {
+        assertMobileSocialFeedOriginalTimestamps(thought, 'thought');
         assert.ok(thought.kind === 'post' || thought.kind === 'trade_card');
         assert.equal(thought.position.positionId, positionId);
         assert.match(thought.text, /[^\p{White_Space}]/u);
@@ -866,6 +890,12 @@ void describe(
         },
       ];
       const comment = await ctx.mobile.createFeedComment(commentParams);
+      assertMobileSocialFeedOriginalTimestamps(
+        comment.comment,
+        'comment.comment',
+      );
+      assert.equal(comment.comment.original.id, post.id);
+      assert.equal(comment.comment.original.createdAtMs, post.createdAtMs);
       assert.equal(comment.comment.rootItemId, post.id);
       assert.deepEqual(comment.comment.images.slice(1), commentExternalImages);
       assert.deepEqual(
@@ -921,6 +951,7 @@ void describe(
         (item) => item.id === comment.comment.id,
       );
       assert.ok(previewComment);
+      assertMobileSocialFeedOriginalTimestamps(detail.item, 'detail.item');
       assert.deepEqual(previewComment.images.slice(1), commentExternalImages);
       assert.ok(isMobileSocialFeedUploadedImage(detail.item.images[0]));
       const imageRequest = mobile.getFeedImageRequest({
@@ -959,6 +990,11 @@ void describe(
         viewAs,
       });
       assert.ok(commentDetail.item.kind === 'reply');
+      assertMobileSocialFeedOriginalTimestamps(
+        commentDetail.item,
+        'commentDetail.item',
+      );
+      assert.equal(commentDetail.item.original.createdAtMs, post.createdAtMs);
       assert.deepEqual(
         commentDetail.item.images.slice(1),
         commentExternalImages,
@@ -1002,6 +1038,11 @@ void describe(
         text: 'SDK grandchild reply',
         mentions: [],
       });
+      for (const reply of [child.comment, grandchild.comment]) {
+        assertMobileSocialFeedOriginalTimestamps(reply, 'created reply');
+        assert.equal(reply.original.id, post.id);
+        assert.equal(reply.original.createdAtMs, post.createdAtMs);
+      }
       // The item preview predates these replies; open a new thread snapshot.
       const grouped = await mobile.getFeedComments({
         rootItemId: post.id,
@@ -1015,6 +1056,14 @@ void describe(
       assert.equal(grouped.anchorReplyId, grandchild.comment.id);
       assert.equal(grouped.comments.length, 1);
       assert.ok(grouped.comments[0].kind === 'reply');
+      for (const reply of [
+        grouped.comments[0],
+        ...grouped.comments[0].replies,
+      ]) {
+        assertMobileSocialFeedOriginalTimestamps(reply, 'thread reply');
+        assert.equal(reply.original.id, post.id);
+        assert.equal(reply.original.createdAtMs, post.createdAtMs);
+      }
       assert.equal(grouped.comments[0].id, comment.comment.id);
       assert.deepEqual(
         grouped.comments[0].images.slice(1),

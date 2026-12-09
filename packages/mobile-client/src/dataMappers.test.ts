@@ -171,6 +171,7 @@ const reply: MobileServerSocialFeedReply = {
   attachment_status: 'none',
   original: {
     id: '11111111-1111-4111-8111-111111111111',
+    created_at_ms: post.created_at_ms,
     author: {
       subaccount:
         '0x1111111111111111111111111111111111111111000000000000000000000000',
@@ -259,6 +260,7 @@ function makeTipReply(
     original: {
       id: tipItemId,
       author: post.author,
+      created_at_ms: makePublicTip().created_at_ms,
       text_excerpt: 'Thank you 🙌',
       position: null,
       has_analysis: false,
@@ -1399,6 +1401,7 @@ describe('[mobile-client]: public Tip mapping', () => {
       expect(mapped.originPostId).toBe(post.id);
       expect(mapped.originAvailability).toBe('available');
       expect(mapped.original?.id).toBe(post.id);
+      expect(mapped.original?.createdAtMs).toBe(post.created_at_ms);
       expect(mapped.original?.position?.notional.toFixed()).toBe(
         '10200000000000000000000',
       );
@@ -1415,6 +1418,7 @@ describe('[mobile-client]: public Tip mapping', () => {
         expect(item.rootItemId).toBe(tip.id);
         expect(item.original).toMatchObject({
           id: tip.id,
+          createdAtMs: tip.created_at_ms,
           textExcerpt: 'Thank you 🙌',
           position: null,
         });
@@ -1586,6 +1590,7 @@ describe('[mobile-client]: public Tip mapping', () => {
       expect(mapped.originPostId).toBe(post.id);
       expect(mapped.originAvailability).toBe('available');
       expect(mapped.original?.id).toBe(source.original.id);
+      expect(mapped.original?.createdAtMs).toBe(source.original.created_at_ms);
       expect(mapped.original?.position?.notional.toFixed()).toBe(
         '10200000000000000000000',
       );

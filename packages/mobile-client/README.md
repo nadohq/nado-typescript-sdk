@@ -176,7 +176,18 @@ parameter JSDoc for session and polling rules.
 
 HTTP 410 with `SOCIAL_FEED_VIEWER_TOKEN_EXPIRED` (6330) means the viewer token expired. Obtain a new
 token before restarting the read. On HTTP 410 with `SOCIAL_FEED_SESSION_EXPIRED` (6312), reopen the
-read session with the existing viewer token.
+read session with the current viewer token, preserving the original target, filters, and perspective
+but discarding the old session and cursors. Adopt the new response's reading credentials and ignore
+late responses from the expired session.
+
+Every non-null `original` preview includes required `createdAtMs` (`created_at_ms` on the wire), the
+creation time of `original.id` in Unix milliseconds. Use `new Date(original.createdAtMs)` directly.
+For replies this is the thread root's time, including a public Tip root; for a Tip it is the source
+post's time. It differs from the current item's creation time and `displayAtMs`, and remains present
+when `original.position` is null. The preview is a summary, not a loaded item detail.
+Apply a returned patch's complete `original` even when the item's `version` is unchanged; explicit
+null clears the preview and `original.position: null` clears its position. Old local caches may lack
+the timestamp: omit the date until a normal refresh rather than inventing a fallback value.
 
 Feed lists and item details expose `capabilities.canTip` using the existing request parameters. Show
 the tip button only when it is exactly `true` and the author wallet differs from the connected wallet

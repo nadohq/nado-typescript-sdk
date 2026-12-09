@@ -1047,7 +1047,7 @@ export interface MobileServerSocialFeedItemPatch {
   origin_post_id?: string | null;
   /** Current original-post readability, or null when no reference exists. */
   origin_availability?: MobileTipOriginAvailability | null;
-  /** Updated original-post summary for a Tip; null clears an unreadable or absent reference. */
+  /** Complete root/source preview; apply even at the same version. Null clears a Tip's reference. */
   original?: MobileServerSocialFeedCompactCard | null;
   /** Updated display timestamp; does not reorder the current list. */
   display_at_ms: number;
@@ -1253,12 +1253,14 @@ export interface MobileServerSocialFeedDrawing {
   updated_at_ms: number;
 }
 
-/** Nonrecursive root-item preview carried by replies; Tip roots have a null position. */
+/** Nonrecursive root/source preview carried by replies and Tips; Tip roots have a null position. */
 export interface MobileServerSocialFeedCompactCard {
   /** Root item UUID. */
   id: string;
   /** Root author. */
   author: MobileServerSocialFeedAuthor;
+  /** Creation time of id in Unix milliseconds, including when position is null; not display time. */
+  created_at_ms: number;
   /** Original text excerpt. */
   text_excerpt: string;
   /** Visible position summary, or null. */
