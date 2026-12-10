@@ -56,6 +56,12 @@ function createClient(positions: IndexerPosition[] = POSITIONS) {
   return client;
 }
 
+function getPositionsCalls(client: IndexerClient) {
+  return jest
+    .spyOn(client, 'getPositions')
+    .mock.calls.map(([params]) => params);
+}
+
 function positionKey(position: IndexerPosition) {
   return `${position.closeId}:${position.productId}`;
 }
@@ -86,16 +92,16 @@ describe('IndexerClient.getPaginatedSubaccountClosedPositions', () => {
     async (limit) => {
       const pages = await paginateAll(createClient(), limit);
       expect(pages.flat()).toEqual(ALL_POSITIONS);
+      expect(pages.filter((page) => page.length === 0)).toEqual([]);
     },
   );
 
   it('does not split positions closed by one tx across pages', async () => {
-    const response = await createClient().getPaginatedSubaccountClosedPositions(
-      {
-        ...SUBACCOUNT,
-        limit: 2,
-      },
-    );
+    const client = createClient();
+    const response = await client.getPaginatedSubaccountClosedPositions({
+      ...SUBACCOUNT,
+      limit: 2,
+    });
 
     expect(response.positions.map(positionKey)).toEqual([
       '110:2',
@@ -103,6 +109,21 @@ describe('IndexerClient.getPaginatedSubaccountClosedPositions', () => {
       '109:8',
     ]);
     expect(response.meta).toEqual({ hasMore: true, nextCursor: '108' });
+    // The fetch ends on the 109 group, so a second request checks for older positions
+    expect(getPositionsCalls(client)).toHaveLength(2);
+  });
+
+  it('makes one request when a position after the cut is already fetched', async () => {
+    const client = createClient();
+    const response = await client.getPaginatedSubaccountClosedPositions({
+      ...SUBACCOUNT,
+      limit: 1,
+      startCursor: '108',
+    });
+
+    expect(response.positions.map(positionKey)).toEqual(['108:2']);
+    expect(response.meta).toEqual({ hasMore: true, nextCursor: '107' });
+    expect(getPositionsCalls(client)).toHaveLength(1);
   });
 
   it('returns a group larger than the limit whole', async () => {
@@ -124,13 +145,13 @@ describe('IndexerClient.getPaginatedSubaccountClosedPositions', () => {
 
   it('reports a next page when the cut extends a group to the end of the response', async () => {
     // Fetches 107, 106, 106; the server appends the last 106, so the cut takes every row
-    const response = await createClient().getPaginatedSubaccountClosedPositions(
-      {
-        ...SUBACCOUNT,
-        limit: 2,
-        startCursor: '107',
-      },
-    );
+    const client = createClient();
+    const response = await client.getPaginatedSubaccountClosedPositions({
+      ...SUBACCOUNT,
+      limit: 2,
+      startCursor: '107',
+      productIds: [2, 4, 8],
+    });
 
     expect(response.positions.map(positionKey)).toEqual([
       '107:4',
@@ -139,9 +160,17 @@ describe('IndexerClient.getPaginatedSubaccountClosedPositions', () => {
       '106:8',
     ]);
     expect(response.meta).toEqual({ hasMore: true, nextCursor: '105' });
+    expect(getPositionsCalls(client)[1]).toEqual({
+      subaccount: SUBACCOUNT,
+      productIds: [2, 4, 8],
+      open: false,
+      orderByCloseId: true,
+      startCursor: '105',
+      limit: 1,
+    });
   });
 
-  it('reports a next page that is empty when the last group ends the history', async () => {
+  it('does not report a next page when the last group ends the history', async () => {
     const client = createClient([
       closedPosition('107', 4),
       closedPosition('106', 2),
@@ -157,16 +186,35 @@ describe('IndexerClient.getPaginatedSubaccountClosedPositions', () => {
       '106:2',
       '106:4',
     ]);
-    expect(response.meta).toEqual({ hasMore: true, nextCursor: '105' });
+    expect(response.meta).toEqual({ hasMore: false, nextCursor: undefined });
+    expect(getPositionsCalls(client)).toHaveLength(2);
+  });
 
-    const nextPage = await client.getPaginatedSubaccountClosedPositions({
+  it('reports a next page when the request for older positions fails', async () => {
+    const client = createClient();
+    jest
+      .spyOn(client, 'getPositions')
+      .mockResolvedValueOnce({
+        positions: [
+          closedPosition('107', 4),
+          closedPosition('106', 2),
+          closedPosition('106', 4),
+        ],
+        events: [],
+      })
+      .mockRejectedValueOnce(Error('Rate limited'));
+
+    const response = await client.getPaginatedSubaccountClosedPositions({
       ...SUBACCOUNT,
       limit: 2,
-      startCursor: response.meta.nextCursor,
     });
 
-    expect(nextPage.positions).toEqual([]);
-    expect(nextPage.meta).toEqual({ hasMore: false, nextCursor: undefined });
+    expect(response.positions.map(positionKey)).toEqual([
+      '107:4',
+      '106:2',
+      '106:4',
+    ]);
+    expect(response.meta).toEqual({ hasMore: true, nextCursor: '105' });
   });
 
   it('does not report a next page when the total is an exact multiple of the limit', async () => {

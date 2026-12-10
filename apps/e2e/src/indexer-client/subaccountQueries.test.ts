@@ -476,8 +476,26 @@ void describe(
         assertIndexerPositionShape,
         'firstPage.positions',
       );
+      // Bounded to page 1's newest close, so a position closing mid-test can't shift the comparison
+      const newestCloseId = firstPage.positions[0]?.closeId;
+      const reference = newestCloseId
+        ? await client.getPositions({
+            subaccount,
+            productIds,
+            open: false,
+            orderByCloseId: true,
+            startCursor: newestCloseId,
+            limit: 50,
+          })
+        : { positions: [] };
+      // Checked against the raw query, so a wrong `hasMore: false` fails instead of skipping
+      assert.equal(
+        firstPage.meta.hasMore,
+        reference.positions.length > firstPage.positions.length,
+        'firstPage.meta.hasMore should match whether older closed positions exist',
+      );
       if (!firstPage.meta.hasMore) {
-        context.skip('Fewer than 3 closed perp positions to page through.');
+        context.skip('Not enough closed perp positions to page through.');
         return;
       }
 
@@ -495,16 +513,13 @@ void describe(
         assertIndexerPositionShape,
         'secondPage.positions',
       );
+      assert.ok(
+        secondPage.positions.length > 0,
+        'second page should not be empty when the first page has more',
+      );
 
       // Both pages together should match one close-ordered request, which catches skipped rows as well as repeats
       const pagedPositions = [...firstPage.positions, ...secondPage.positions];
-      const reference = await client.getPositions({
-        subaccount,
-        productIds,
-        open: false,
-        orderByCloseId: true,
-        limit: pagedPositions.length,
-      });
       // Sorted, since the order within positions closed by one tx is not guaranteed
       const toSortedPositionKeys = (positions: IndexerPosition[]) =>
         positions
