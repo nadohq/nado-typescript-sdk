@@ -5,6 +5,7 @@ import {
   MOBILE_SOCIAL_FEED_SOURCE_CATEGORIES,
   MOBILE_SOCIAL_FEED_TRADER_BADGE_CODES,
   MOBILE_SOCIAL_FEED_TRADER_DATA_STATUSES,
+  MOBILE_SOCIAL_FEED_TRADING_STYLES,
   MOBILE_SOCIAL_FEED_TYPES,
   MobileClient,
   MobileSocialFeedAuthor,
@@ -461,5 +462,12 @@ function assertFeedAuthor(author: MobileSocialFeedAuthor) {
       'author.traderBadge.code',
     );
     assertBigNumberFinite(author.traderBadge.pnl, 'author.traderBadge.pnl');
+  }
+  if (author.tradingStyle !== null) {
+    assertEnumMember(
+      author.tradingStyle,
+      MOBILE_SOCIAL_FEED_TRADING_STYLES,
+      'author.tradingStyle',
+    );
   }
 }
