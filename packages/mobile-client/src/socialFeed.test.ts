@@ -55,6 +55,7 @@ const row: MobileServerSocialFeedTradeRow = {
     avatar_url: null,
     is_following: null,
     trader_badge: null,
+    trading_style: null,
     trader_data_status: 'unavailable',
   },
   created_at_ms: 40,
@@ -495,6 +496,7 @@ describe('[mobile-client]: social feed response mapping', () => {
           author: {
             ...row.author,
             trader_data_status: 'ready',
+            trading_style: 'scalper',
             trader_badge: {
               code: 'shark',
               pnl_x18: '12345678901234567890123',
@@ -514,6 +516,8 @@ describe('[mobile-client]: social feed response mapping', () => {
       server.items.map((item) => item.id),
     );
     expect(page.items[0].author.traderBadge).toBeNull();
+    expect(page.items[0].author.tradingStyle).toBeNull();
+    expect(page.items[1].author.tradingStyle).toBe('scalper');
     expect(page.items[0].author.traderDataStatus).toBe('unavailable');
     expect(page.items[1].author.traderDataStatus).toBe('ready');
     expect(page.items[1].author.traderBadge?.pnl.toFixed()).toBe(
@@ -706,6 +710,7 @@ describe('[mobile-client]: social feed response mapping', () => {
       avatarUrl: null,
       isFollowing: null,
       traderBadge: null,
+      tradingStyle: null,
       traderDataStatus: 'unavailable',
     });
   });
