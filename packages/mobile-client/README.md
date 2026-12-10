@@ -275,10 +275,13 @@ registering presence. Watching account previews are self-reported, not proof of 
 ### Public Tips
 
 `getForYouFeed`, `getFriendsFeed`, `getProfileFeed`, `getFeedItem`, and `getFeedComments` always send
-`include_tips: true`.
-Public Tips and mixed threads are available without a request option. Friends requires the full
-`viewAs` subaccount and includes a public Tip when either its sender or recipient is followed, without
-duplicating Tips that qualify through both.
+`include_tips: true`. The service uses this flag to preserve compatibility with older clients.
+Friends requires the full `viewAs` subaccount and includes a public Tip when either its sender or
+recipient is followed, without duplicating Tips that qualify through both.
+
+Profile Feed includes public Tips sent or received by the requested subaccount alongside its authored
+content. A received Tip's `author` is its sender and can differ from the profile subaccount. Tips count
+toward the page limit.
 
 ```ts
 const feed = await mobile.getForYouFeed({ feedTypes: ['tips'], limit: 20 });
@@ -293,10 +296,10 @@ position. Replies beneath a Tip may also have `market: null`. A nonempty `feedTy
 Tip patches refresh participants, interactions, original previews, and availability while preserving
 the complete item's existing amount and payment identifiers.
 
-A session opened by an older build with `include_tips` omitted or false may return
-`SOCIAL_FEED_SESSION_MISMATCH` (400/6311) when continued by this SDK. The app must discard that session,
-its page cursors, and its update cursor, then issue a fresh first read. A valid viewer token may be
-reused. The SDK does not automatically reopen the session or retry the old page.
+If an older build opened a feed session with `include_tips` omitted or false, including a Profile Feed
+session, continuing it with this SDK may return `SOCIAL_FEED_SESSION_MISMATCH` (400/6311). Discard that
+session, its page cursors, and its update cursor, then request the first page again. A valid viewer
+token may be reused. The SDK does not automatically reopen the session or retry the old page.
 
 ### Social feed values
 

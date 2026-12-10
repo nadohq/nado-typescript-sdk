@@ -106,19 +106,15 @@ void describe(
       }
     });
 
-    void test('opens a profile feed session with public Tips enabled', async () => {
+    void test('binds public Tips support to the profile feed session', async () => {
       const page = await mobile.getProfileFeed({
         subaccount: viewAs,
         viewAs,
         feedTypes: tipOnlyFeedTypes,
         limit: 1,
       });
-      for (const item of page.items) {
-        assert.ok(item.kind === 'tip');
-        assertPublicTip(item);
-      }
-
       const subaccount = subaccountToHex(viewAs);
+      // The service checks Tip support on session reuse even without a page cursor.
       const legacyResponse = await mobile.axiosInstance.post<unknown>(
         `${mobile.opts.url}/public_query`,
         {
@@ -128,6 +124,7 @@ void describe(
           feed_types: tipOnlyFeedTypes,
           include_tips: false,
           limit: 1,
+          cursor: page.nextCursor ?? undefined,
           session_id: page.readSession.sessionId,
           viewer_token: page.readSession.viewerToken,
         },
@@ -138,6 +135,21 @@ void describe(
         failure.error_code,
         MOBILE_ERROR_CODES.SOCIAL_FEED_SESSION_MISMATCH,
       );
+    });
+
+    void test('reads a public Tip from the profile of a live Tip sender', async (testContext) => {
+      const detail = await getLiveTipDetail(mobile, viewAs, testContext);
+      if (!detail) return;
+
+      const page = await mobile.getProfileFeed({
+        subaccount: detail.item.sender.subaccount,
+        viewAs,
+        feedTypes: tipOnlyFeedTypes,
+        limit: 1,
+      });
+      const [tip] = page.items;
+      assert.ok(tip?.kind === 'tip', 'The profile should return a public Tip.');
+      assertPublicTip(tip);
     });
 
     void test('requires a fresh session when continuing a legacy feed without Tips', async (testContext) => {

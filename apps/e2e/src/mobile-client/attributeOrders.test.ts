@@ -153,6 +153,7 @@ void describe(
             subaccountOwner: ctx.walletClientAddress,
             subaccountName: TEST_SUBACCOUNT_NAME,
           },
+          feedTypes: ['open', 'close', 'size_change', 'thoughts', 'analysis'],
           limit: 20,
         })
       ).items;
