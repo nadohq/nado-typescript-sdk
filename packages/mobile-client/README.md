@@ -176,8 +176,7 @@ parameter JSDoc for session and polling rules.
 
 HTTP 410 with `SOCIAL_FEED_SESSION_EXPIRED` (6312) means the reading session or viewer token is
 no longer valid. Open a new session with the current token and omit the old session ID and cursors.
-A fresh read replaces a lost or expired token. Use the returned `readSession.viewerToken` for
-subsequent reads and reports.
+Use the returned `readSession.viewerToken` for subsequent reads and reports.
 
 Feed lists and item details expose `capabilities.canTip` using the existing request parameters. Show
 the tip button only when it is exactly `true` and the author wallet differs from the connected wallet

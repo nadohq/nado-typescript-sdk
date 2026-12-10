@@ -433,7 +433,7 @@ export class MobileClient {
    * Includes public Tips by default. Market or minimum-notional filters exclude Tips.
    * Always public, with optional viewAs for relationship state. Preserve the session, viewAs, filters, and limit
    * when paging, including through empty pages with a nextCursor. On 6312, reopen the session with the
-   * current viewer token and use the returned token. A fresh read replaces a lost or expired token.
+   * current viewer token and use the token returned by the fresh read.
    * @param params - Filters, pagination, optional viewing account, and browser credential; no signing identity.
    * @returns A fixed-session page with its ranking version and new-content watermark.
    * @throws {MobileServerFailureError} On invalid parameters, session mismatch/expiry, or unavailable data.
@@ -1240,7 +1240,7 @@ export class MobileClient {
    * count, not their parents. Missing, deleted, unpublished, excluded, or unsupported targets are skipped.
    * A successful response does not identify skipped items. Read interaction.viewCount for current counts.
    * This operation is not idempotent: retrying an uncertain result may count twice. No automatic retry is made.
-   * On 6312, obtain a replacement viewer token from a fresh read before sending further reports.
+   * On 6312, open a fresh read with the current viewer token and use the returned token for further reports.
    * @param params - The 1–50 canonical lowercase item UUIDs and optional opaque viewer credential.
    * @returns Only the success status, even when every target was skipped.
    * @throws {MobileServerFailureError} On invalid parameters, expired viewer token, disabled writes, rate limiting, or unavailable data.
