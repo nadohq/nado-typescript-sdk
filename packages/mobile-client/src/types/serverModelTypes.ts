@@ -1047,7 +1047,12 @@ export interface MobileServerSocialFeedItemPatch {
   origin_post_id?: string | null;
   /** Current original-post readability, or null when no reference exists. */
   origin_availability?: MobileTipOriginAvailability | null;
-  /** Complete root/source preview; apply even at the same version. Null clears a Tip's reference. */
+  /**
+   * Complete root preview for reply patches or source-post preview for Tip patches.
+   * Optional because this patch type is shared across all feed item kinds. Tip patches always include
+   * this field, with null when the source post is absent or unreadable. Omission leaves the existing
+   * preview unchanged; null clears it. Replace the complete preview even when version is unchanged.
+   */
   original?: MobileServerSocialFeedCompactCard | null;
   /** Updated display timestamp; does not reorder the current list. */
   display_at_ms: number;
