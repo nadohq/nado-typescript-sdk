@@ -497,7 +497,8 @@ export class MobileClient {
   }
 
   /**
-   * Fetches an author's content visible to viewAs, including that account's own hidden content.
+   * Fetches an author's content visible to viewAs, including public Tips.
+   * Authors can also read their own hidden content.
    * @param params - Target identity, filters, pagination, and optional public viewing account.
    * @returns An author page without main-feed ranking or cohort fields.
    * @throws {MobileServerFailureError} On invalid parameters, session errors, or inaccessible content.
@@ -508,6 +509,7 @@ export class MobileClient {
   ): Promise<MobileSocialFeedPage> {
     const body: MobileServerPublicQueryRequest<'profile_feed'> = {
       type: 'profile_feed',
+      include_tips: true,
       subaccount: subaccountToHex(params.subaccount),
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),

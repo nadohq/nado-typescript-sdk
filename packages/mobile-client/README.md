@@ -274,7 +274,8 @@ registering presence. Watching account previews are self-reported, not proof of 
 
 ### Public Tips
 
-`getForYouFeed`, `getFriendsFeed`, `getFeedItem`, and `getFeedComments` always send `include_tips: true`.
+`getForYouFeed`, `getFriendsFeed`, `getProfileFeed`, `getFeedItem`, and `getFeedComments` always send
+`include_tips: true`.
 Public Tips and mixed threads are available without a request option. Friends requires the full
 `viewAs` subaccount and includes a public Tip when either its sender or recipient is followed, without
 duplicating Tips that qualify through both.

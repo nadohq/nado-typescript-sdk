@@ -106,6 +106,40 @@ void describe(
       }
     });
 
+    void test('opens a profile feed session with public Tips enabled', async () => {
+      const page = await mobile.getProfileFeed({
+        subaccount: viewAs,
+        viewAs,
+        feedTypes: tipOnlyFeedTypes,
+        limit: 1,
+      });
+      for (const item of page.items) {
+        assert.ok(item.kind === 'tip');
+        assertPublicTip(item);
+      }
+
+      const subaccount = subaccountToHex(viewAs);
+      const legacyResponse = await mobile.axiosInstance.post<unknown>(
+        `${mobile.opts.url}/public_query`,
+        {
+          type: 'profile_feed',
+          subaccount,
+          view_as: subaccount,
+          feed_types: tipOnlyFeedTypes,
+          include_tips: false,
+          limit: 1,
+          session_id: page.readSession.sessionId,
+          viewer_token: page.readSession.viewerToken,
+        },
+      );
+      assert.equal(legacyResponse.status, 400);
+      const failure = asRecord(legacyResponse.data, 'profile feed failure');
+      assert.equal(
+        failure.error_code,
+        MOBILE_ERROR_CODES.SOCIAL_FEED_SESSION_MISMATCH,
+      );
+    });
+
     void test('requires a fresh session when continuing a legacy feed without Tips', async (testContext) => {
       const legacyResponse = await mobile.axiosInstance.post<unknown>(
         `${mobile.opts.url}/public_query`,

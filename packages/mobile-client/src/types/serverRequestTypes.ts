@@ -310,6 +310,8 @@ export interface MobileServerPublicQueryRequestByType {
   /** Author content visible to view_as; the target is separate from the viewing account. */
   profile_feed: MobileServerSocialFeedCategorizedParams &
     MobileServerSocialFeedReadParams & {
+      /** Declare public Tip support; the SDK always sends true. */
+      include_tips?: boolean;
       /** Target author identity, independent of view_as. */
       subaccount: Hex;
     };
