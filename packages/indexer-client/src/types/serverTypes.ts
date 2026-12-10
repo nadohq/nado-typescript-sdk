@@ -169,15 +169,19 @@ export interface IndexerServerMatchEventsParams {
 export interface IndexerServerPositionsParams {
   // Subaccount hex identifier. Isolated positions are also returned under the parent subaccount
   subaccount: string;
-  // When provided, only return positions of the specified product
+  // When provided, only return positions of the specified product. Cannot be combined with product_ids
   product_id?: number;
+  // When provided, only return positions of these products. Must be non-empty. Cannot be combined with product_id
+  product_ids?: number[];
   // If not given, will return both isolated & cross positions
   isolated?: boolean;
   // If not given, will return both open & closed positions
   open?: boolean;
-  // open_id for pagination, inclusive (only positions with open_id <= idx are returned)
+  // Order by close_id descending instead of open_id. Requires open: false
+  order_by_close_id?: boolean;
+  // Sort key for pagination, inclusive (open_id <= idx, or close_id <= idx with order_by_close_id)
   idx?: number | string;
-  // Max number of positions to return. Defaults to 100, max 500
+  // Target number of positions. Defaults to 100, max 500. A page can run over to finish the last tx
   limit?: number;
 }
 

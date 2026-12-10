@@ -12,6 +12,8 @@ import { IndexerBaseClient } from './IndexerBaseClient';
 import {
   BaseIndexerPaginatedEvent,
   CollateralEventType,
+  GetIndexerPaginatedClosedPositionsParams,
+  GetIndexerPaginatedClosedPositionsResponse,
   GetIndexerPaginatedInterestFundingPaymentsResponse,
   GetIndexerPaginatedLeaderboardParams,
   GetIndexerPaginatedLeaderboardResponse,
@@ -305,6 +307,61 @@ export class IndexerClient extends IndexerBaseClient {
       .filter((event): event is IndexerSettlementEvent => !!event);
 
     return this.getPaginationEventsResponse(events, requestedLimit);
+  }
+
+  /**
+   * Retrieves a page of a subaccount's closed positions, most recently closed first.
+   * Positions closed by the same transaction (ex. both legs of a spread liquidation) are
+   * never split across pages, so a page can be longer than `limit`. When the last group
+   * ends exactly at the end of the history, `hasMore` is still true and the next page is empty.
+   *
+   * @param params
+   */
+  async getPaginatedSubaccountClosedPositions(
+    params: GetIndexerPaginatedClosedPositionsParams,
+  ): Promise<GetIndexerPaginatedClosedPositionsResponse> {
+    const {
+      startCursor,
+      limit: requestedLimit,
+      subaccountName,
+      subaccountOwner,
+      productIds,
+    } = params;
+
+    // Fetch 1 more than the requested limit to determine whether there's a next page
+    const { positions } = await this.getPositions({
+      subaccount: { subaccountName, subaccountOwner },
+      productIds,
+      open: false,
+      orderByCloseId: true,
+      startCursor,
+      limit: requestedLimit + 1,
+    });
+
+    // Never cut inside a group of positions closed by the same tx, or the next page skips the rest
+    let cutoff = Math.min(requestedLimit, positions.length);
+    while (
+      cutoff > 0 &&
+      cutoff < positions.length &&
+      positions[cutoff].closeId === positions[cutoff - 1].closeId
+    ) {
+      cutoff++;
+    }
+    const truncatedPositions = positions.slice(0, cutoff);
+    const lastPosition = truncatedPositions[cutoff - 1];
+    // The server appends the rest of the last tx's group, so the cut can take every fetched row
+    const hasMore = positions.length > requestedLimit && lastPosition != null;
+
+    return {
+      positions: truncatedPositions,
+      meta: {
+        hasMore,
+        // The cursor is an inclusive max `closeId`, so step past the last returned position
+        nextCursor: hasMore
+          ? toIntegerString(toBigNumber(lastPosition.closeId).minus(1))
+          : undefined,
+      },
+    };
   }
 
   async getPaginatedSubaccountLiquidationEvents(

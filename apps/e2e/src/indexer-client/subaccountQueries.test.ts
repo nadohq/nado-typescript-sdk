@@ -1,6 +1,7 @@
 import {
   INDEXER_SERVER_CASH_INCENTIVES_WALLET_STATUSES,
   IndexerClient,
+  IndexerPosition,
 } from '@nadohq/indexer-client';
 import {
   nowInSeconds,
@@ -412,6 +413,113 @@ void describe(
           );
         },
         'closedPositions.positions',
+      );
+    });
+
+    void test('getPositions orders closed positions by closeId & filters by productIds', async () => {
+      const productIds: number[] = [
+        TEST_PRODUCT_IDS.PERP_BTC,
+        TEST_PRODUCT_IDS.PERP_ETH,
+      ];
+      const closedPositions = await client.getPositions({
+        subaccount,
+        productIds,
+        open: false,
+        orderByCloseId: true,
+        limit: 20,
+      });
+
+      debugPrint('Closed positions by close', closedPositions);
+      assertArray(closedPositions.positions, 'closedPositions.positions');
+      assertArrayElements(
+        closedPositions.positions,
+        (position, label) => {
+          assertIndexerPositionShape(position, label);
+          assert.ok(
+            productIds.includes(position.productId),
+            `${label}.productId should be one of the requested productIds`,
+          );
+          assert.notEqual(
+            position.closeId,
+            '-1',
+            `${label} should be closed when filtering with open: false`,
+          );
+        },
+        'closedPositions.positions',
+      );
+
+      for (let i = 1; i < closedPositions.positions.length; i++) {
+        assert.ok(
+          toBigNumber(closedPositions.positions[i - 1].closeId).gte(
+            toBigNumber(closedPositions.positions[i].closeId),
+          ),
+          `positions should be in descending order by closeId (index ${i})`,
+        );
+      }
+    });
+
+    void test('getPaginatedSubaccountClosedPositions pages by close without gaps or repeats', async (context) => {
+      const productIds: number[] = [
+        TEST_PRODUCT_IDS.PERP_BTC,
+        TEST_PRODUCT_IDS.PERP_ETH,
+      ];
+      const firstPage = await client.getPaginatedSubaccountClosedPositions({
+        ...subaccount,
+        productIds,
+        limit: 2,
+      });
+
+      debugPrint('Closed positions page 1', firstPage);
+      assertPaginatedResponse(firstPage, 'firstPage');
+      assertArrayElements(
+        firstPage.positions,
+        assertIndexerPositionShape,
+        'firstPage.positions',
+      );
+      if (!firstPage.meta.hasMore) {
+        context.skip('Fewer than 3 closed perp positions to page through.');
+        return;
+      }
+
+      const secondPage = await client.getPaginatedSubaccountClosedPositions({
+        ...subaccount,
+        productIds,
+        limit: 2,
+        startCursor: firstPage.meta.nextCursor,
+      });
+
+      debugPrint('Closed positions page 2', secondPage);
+      assertPaginatedResponse(secondPage, 'secondPage');
+      assertArrayElements(
+        secondPage.positions,
+        assertIndexerPositionShape,
+        'secondPage.positions',
+      );
+
+      // Both pages together should match one close-ordered request, which catches skipped rows as well as repeats
+      const pagedPositions = [...firstPage.positions, ...secondPage.positions];
+      const reference = await client.getPositions({
+        subaccount,
+        productIds,
+        open: false,
+        orderByCloseId: true,
+        limit: pagedPositions.length,
+      });
+      // Sorted, since the order within positions closed by one tx is not guaranteed
+      const toSortedPositionKeys = (positions: IndexerPosition[]) =>
+        positions
+          .map(
+            (position) =>
+              `${position.closeId}:${position.productId}:${position.isolated}:${position.openId}`,
+          )
+          .sort();
+
+      assert.deepEqual(
+        toSortedPositionKeys(pagedPositions),
+        toSortedPositionKeys(
+          reference.positions.slice(0, pagedPositions.length),
+        ),
+        'paged positions should match a single close-ordered request',
       );
     });
 
