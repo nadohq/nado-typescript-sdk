@@ -397,12 +397,12 @@ function assertPage(page: MobileSocialFeedPage) {
   assert.ok(page.nextCursor === null || typeof page.nextCursor === 'string');
   for (const item of page.items) {
     assert.ok(item, 'Feed pages must not contain undefined items');
-    assertMobileSocialFeedOriginalTimestamps(item, 'item');
     assertEnumMember(
       item.kind,
       ['trade_card', 'trade_row', 'post', 'reply', 'tip'],
       'item.kind',
     );
+    assertMobileSocialFeedOriginalTimestamps(item, 'item');
     assertFeedAuthor(item.author);
     if (item.market === null) {
       assert.ok(item.kind === 'reply' || item.kind === 'tip');

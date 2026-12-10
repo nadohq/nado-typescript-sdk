@@ -676,7 +676,7 @@ export function assertMobileSocialFeedCompactCardTimestamp(
 
 /**
  * Validates original-object timestamps on standalone replies, public Tips, and comment previews.
- * A preview reply always summarizes the containing root item, including when that root is a public Tip.
+ * A preview reply summarizes its own thread root.
  */
 export function assertMobileSocialFeedOriginalTimestamps(
   item: MobileSocialFeedItem,
@@ -704,14 +704,16 @@ export function assertMobileSocialFeedOriginalTimestamps(
     );
     assert.equal(
       reply.original.id,
-      item.id,
+      reply.rootItemId,
       `${replyLabel}.original.id should identify the root item`,
     );
-    assert.equal(
-      reply.original.createdAtMs,
-      item.createdAtMs,
-      `${replyLabel}.original.createdAtMs should match the root creation time`,
-    );
+    if (reply.rootItemId === item.id) {
+      assert.equal(
+        reply.original.createdAtMs,
+        item.createdAtMs,
+        `${replyLabel}.original.createdAtMs should match the root creation time`,
+      );
+    }
   }
 }
 

@@ -212,7 +212,9 @@ void describe(
       }
       const rootItemId = item.id;
       const detail = await mobile.getFeedItem({ itemId: rootItemId, viewAs });
+      assert.equal(detail.item.id, rootItemId);
       assertMobileSocialFeedOriginalTimestamps(detail.item, 'detail.item');
+      const rootCreatedAtMs = detail.item.createdAtMs;
       const session = getSessionParams(detail.readSession);
       const comments = await mobile.getFeedComments({
         rootItemId,
@@ -240,7 +242,7 @@ void describe(
         assertMobileSocialFeedOriginalTimestamps(comment, 'comment');
         assert.ok(comment.kind === 'reply' || comment.kind === 'tip');
         if (comment.kind === 'reply') {
-          assert.equal(comment.original.createdAtMs, item.createdAtMs);
+          assert.equal(comment.original.createdAtMs, rootCreatedAtMs);
           assert.equal(comment.rootItemId, rootItemId);
           assert.equal(comment.replyToItemId, undefined);
           assert.equal(comment.replyToAuthor, null);
@@ -256,7 +258,7 @@ void describe(
           assertMobileSocialFeedOriginalTimestamps(descendant, 'descendant');
           assert.equal(
             descendant.original.createdAtMs,
-            comment.kind === 'tip' ? comment.createdAtMs : item.createdAtMs,
+            comment.kind === 'tip' ? comment.createdAtMs : rootCreatedAtMs,
           );
           assert.equal(descendant.kind, 'reply');
           assert.equal(
@@ -346,7 +348,7 @@ void describe(
             'patch.original',
           );
           if (patch.original.id === rootItemId) {
-            assert.equal(patch.original.createdAtMs, item.createdAtMs);
+            assert.equal(patch.original.createdAtMs, rootCreatedAtMs);
           }
         }
       }

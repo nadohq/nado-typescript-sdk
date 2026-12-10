@@ -1537,11 +1537,14 @@ export interface MobileSocialFeedDrawing {
 
 /** Nonrecursive root/source preview carried by replies and Tips; Tip roots have a null position. */
 export interface MobileSocialFeedCompactCard {
-  /** Root item UUID. */
+  /** UUID of the reply's root item or the Tip's source post. */
   id: string;
-  /** Root author. */
+  /** Author of the reply's root item or the Tip's source post. */
   author: MobileSocialFeedAuthor;
-  /** Creation time of id in Unix milliseconds, including when position is null; not display time. */
+  /**
+   * Creation time in Unix milliseconds of the reply's root item or the Tip's source post.
+   * Present even when `position` is null and independent of display time.
+   */
   createdAtMs: number;
   /** Original text excerpt. */
   textExcerpt: string;

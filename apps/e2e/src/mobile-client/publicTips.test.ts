@@ -274,8 +274,15 @@ void describe(
     void test('anchors an original-post mixed thread to the Tip public Feed ID', async (testContext) => {
       const detail = await getLiveTipDetail(mobile, viewAs, testContext, true);
       if (!detail) return;
-      const rootItemId = detail.item.originPostId;
+      const { originPostId: rootItemId, original } = detail.item;
+      if (original === null) {
+        testContext.skip(
+          'The selected Tip origin became unreadable after discovery.',
+        );
+        return;
+      }
       assert.ok(rootItemId);
+      assert.equal(original.id, rootItemId);
       let page: MobileSocialFeedCommentsPage;
       try {
         page = await mobile.getFeedComments({
@@ -293,8 +300,7 @@ void describe(
         }
         throw error;
       }
-      assert.ok(detail.item.original);
-      assertCommentPage(page, rootItemId, detail.item.original.createdAtMs);
+      assertCommentPage(page, rootItemId, original.createdAtMs);
       assert.equal(page.anchorTipItemId, detail.item.id);
       assert.equal(page.anchorReplyId, null);
       const tipGroup = page.comments.find(
