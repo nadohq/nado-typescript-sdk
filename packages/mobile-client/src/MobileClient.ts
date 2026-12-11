@@ -499,7 +499,8 @@ export class MobileClient {
   /**
    * Fetches visible content authored by the requested subaccount and public Tips it sent or received.
    * A received Tip's author is its sender. Authors can also read their own hidden content.
-   * Use a nonempty `feedTypes` filter that omits `tips` to exclude Tips from the page.
+   * Setting `marketCategory` or `minimumNotional` excludes Tips, as does a nonempty `feedTypes`
+   * filter that omits `tips`.
    * Providing a `sessionId` reuses that session even when `cursor` is omitted.
    * When an older Profile Feed session returns `SOCIAL_FEED_SESSION_MISMATCH` (6311) after an upgrade,
    * discard the session, page cursors, and update cursor, then read the first page again.

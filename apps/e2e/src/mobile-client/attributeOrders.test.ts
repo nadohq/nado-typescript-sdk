@@ -43,10 +43,12 @@ void describe(
         item.author.subaccount,
       ).subaccountOwner.toLowerCase() === ctx.walletClientAddress.toLowerCase();
 
-    const findAttributableItem = (excludedItemId?: string) =>
+    // Publishing a post requires a Nado position. Automatic trade cards can use external positions.
+    const findAttributablePost = (excludedItemId?: string) =>
       feedItems.find(
         (item) =>
-          (item.kind === 'post' || item.kind === 'trade_card') &&
+          item.kind === 'post' &&
+          item.position.productId > 0 &&
           item.id !== excludedItemId &&
           !getIsOwnItem(item),
       );
@@ -78,9 +80,9 @@ void describe(
     };
 
     void test('accepts new digests for another author’s item, then reports them as duplicates', async (context) => {
-      const item = findAttributableItem();
+      const item = findAttributablePost();
       if (!item) {
-        context.skip('No attributable item by another author in the feed.');
+        context.skip('No attributable post by another author in the feed.');
         return;
       }
       const orderDigests = [getRandomDigest(), getRandomDigest()];
@@ -105,20 +107,36 @@ void describe(
     });
 
     void test('keeps the first item when a digest is attributed to another', async (context) => {
-      const firstItem = findAttributableItem();
-      const secondItem = firstItem && findAttributableItem(firstItem.id);
+      const firstItem = findAttributablePost();
+      const secondItem = firstItem && findAttributablePost(firstItem.id);
       if (!firstItem || !secondItem) {
-        context.skip('Fewer than two attributable items in the feed.');
+        context.skip('Fewer than two attributable posts in the feed.');
         return;
       }
       const orderDigests = [getRandomDigest()];
 
-      await attributeOrders(firstItem.id, orderDigests);
+      const first = await attributeOrders(firstItem.id, orderDigests);
+      if (!first.isAccepted) {
+        context.skip('Creator attribution is switched off on this network.');
+        return;
+      }
+      assertEveryResult(first, orderDigests, {
+        status: 'accepted',
+        reason: null,
+      });
+
       await delay(TEST_DELAYS.STANDARD);
       const result = await attributeOrders(secondItem.id, orderDigests);
       assertEveryResult(result, orderDigests, {
         status: 'rejected',
         reason: 'conflict',
+      });
+
+      await delay(TEST_DELAYS.STANDARD);
+      const repeat = await attributeOrders(firstItem.id, orderDigests);
+      assertEveryResult(repeat, orderDigests, {
+        status: 'duplicate',
+        reason: null,
       });
     });
 
