@@ -421,13 +421,12 @@ export class NuanzeClient {
    * subaccount to position, both as bytes32 subaccount hex (the SDK `subaccountToHex` form).
    * `item.globalRank` reflects the subaccount's true position across the full global subaccount
    * leaderboard, independent of the follow graph and of the `includeUntraded`, `includePrivate`,
-   * `includeUnclaimed`, and `tradingStyle` filters, while `filteredRank` counts only the
-   * follower's followed subaccounts passing the request's active filters (with `tradingStyle`
-   * set, one carrying another label, or none, is excluded): a subaccount the follower does not
-   * follow
-   * yields `filteredRank` null with `item` null, an existing but filter-excluded followed row
-   * keeps its full item with `filteredRank` null, and an included row carries both ranks. For an
-   * inline lookup scoped to a ranked page, `getFollowedLeaderboard` accepts `viewAs` instead.
+   * `includeUnclaimed`, and `tradingStyle` filters, while `filteredRank` counts only the follower's
+   * followed subaccounts passing the request's active filters (with `tradingStyle` set, one
+   * carrying another label, or none, is excluded): a subaccount the follower does not follow yields
+   * `filteredRank` null with `item` null, an existing but filter-excluded followed row keeps its
+   * full item with `filteredRank` null, and an included row carries both ranks. For an inline
+   * lookup scoped to a ranked page, `getFollowedLeaderboard` accepts `viewAs` instead.
    *
    * @throws {NuanzeServerFailureError} With `BAD_REQUEST` when the timeframe or filters are
    * invalid, or `INVALID_SUBACCOUNT` when either subaccount hex is malformed.
