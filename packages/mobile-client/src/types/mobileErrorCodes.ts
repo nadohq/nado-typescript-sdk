@@ -100,6 +100,16 @@ export const MOBILE_ERROR_CODES = {
   SOCIAL_FEED_HISTORY_TOO_LARGE: 6328,
   /** Attribution digests are empty, over 50 or repeated, or the item ID is not a lowercase UUID. */
   INVALID_ORDER_ATTRIBUTION: 6500,
+  /** Creator claim ID is not a lowercase UUID v4. */
+  INVALID_CREATOR_REQUEST: 6501,
+  /** Claimable creator earnings are below the summary's minimum claim amount. */
+  CREATOR_CLAIM_BELOW_MINIMUM: 6502,
+  /** Creator payouts are disabled on this deployment. Retry later. */
+  CREATOR_PAYOUTS_UNAVAILABLE: 6503,
+  /** Claim ID already belongs to another creator or chain. Retry with a new claim ID. */
+  CREATOR_CLAIM_CONFLICT: 6504,
+  /** An open claim is under operator review; no new claim is accepted until it resolves. */
+  CREATOR_CLAIM_UNDER_REVIEW: 6505,
   /** Invalid Tip fields, withdrawal values, configured background, recipient DDA, or confirmed fee cap. */
   INVALID_TIP_REQUEST: 6700,
   /** Tip replay changes business fields or its fee cap without a matching reconfirmed version. */

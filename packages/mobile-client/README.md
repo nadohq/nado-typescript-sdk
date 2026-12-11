@@ -518,6 +518,15 @@ const summary = await mobile.getCreatorEarningsSummary(auth);
 const lifetimeUsd = removeDecimals(summary.lifetime);
 ```
 
+`claimCreatorEarnings` claims everything in `summary.claimable` into the Identity's Endpoint margin balance,
+without gas. Generate one lowercase UUID v4 per claim attempt and reuse it when retrying, so a retry returns the
+original claim. Claims below `summary.minClaim` are rejected. Track an open claim through `summary.activeClaim`.
+
+```ts
+const claimId = crypto.randomUUID();
+const claim = await mobile.claimCreatorEarnings({ ...auth, claimId });
+```
+
 ### Notifications V2
 
 The notification v2 operations are available on `MobileClient`, including `client.context.mobileClient` from

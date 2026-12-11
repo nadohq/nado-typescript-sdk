@@ -127,6 +127,12 @@ export type MobileSignedInner =
       type: 'creator_earnings_summary';
     }
   | {
+      /** Claims every whole micro-USDT0 of the signing Identity's creator earnings. */
+      type: 'claim_creator_earnings';
+      /** Lowercase canonical UUID v4; the idempotency key for retries. */
+      claim_id: string;
+    }
+  | {
       /** Signed query for the wallet's private notification page. */
       type: 'notification_inbox_v2';
       /** Previous page cursor, or nil for the first page. */

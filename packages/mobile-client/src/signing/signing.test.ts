@@ -464,6 +464,50 @@ describe('[mobile-client]: signing (offline)', () => {
     });
   });
 
+  // Vector from nado-mobile-be PR #139 (feat/creator-payouts): mobile/tests/fixtures/creator-payout-signing.json,
+  // signed by disposable wallet 2 for chain 1 and endpoint 0x0101…0101.
+  it('reproduces the backend claim_creator_earnings request byte for byte', async () => {
+    const account = privateKeyToAccount(
+      '0x0000000000000000000000000000000000000000000000000000000000000002',
+    );
+    const walletClient = createWalletClient({
+      account,
+      chain: ink,
+      transport: http(),
+    });
+    const inner: MobileSignedInner = {
+      type: 'claim_creator_earnings',
+      claim_id: '11111111-1111-4111-8111-111111111111',
+    };
+
+    expect(getMobilePayloadHash(canonicalizeMobileInner(inner))).toBe(
+      '0xe445adbc9411566da375e560e3f1fd8fee879bd0dc1f2cd56af58a776c62975c',
+    );
+    expect(MOBILE_EIP712_METHOD_BY_TYPE[inner.type]).toBe(
+      'mobile:execute_claim_creator_earnings',
+    );
+
+    const signedRequest = await buildSignedMobileRequest({
+      walletClient,
+      subaccountOwner: account.address,
+      subaccountName: 'default',
+      chainId: 1,
+      verifyingAddr: '0x0101010101010101010101010101010101010101',
+      inner,
+      nonce: 1_795_000_000_000_000_001n,
+    });
+
+    expect(signedRequest).toEqual({
+      type: 'claim_creator_earnings',
+      claim_id: '11111111-1111-4111-8111-111111111111',
+      sender:
+        '0x2b5ad5c4795c026514f8317c7a215e218dccd6cf64656661756c740000000000',
+      nonce: '1795000000000000001',
+      signature:
+        '0x37c704b6bff14022012555fc3d9cc222abe39e720856aa692483de7d23285ad8042342edce73efa163ec76e01770dc8c72ccf48ce4c8e291e00212b95b695d901b',
+    });
+  });
+
   it('signs a request that recovers to the expected signer with a correctly flattened body', async () => {
     const account = privateKeyToAccount(FIXED_PRIVATE_KEY);
     const walletClient = createWalletClient({
