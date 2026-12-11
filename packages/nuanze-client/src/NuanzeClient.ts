@@ -278,6 +278,9 @@ export class NuanzeClient {
    * and every `filteredRank` then count within the label, and the cursor is bound to it. Every
    * item carries its own `tradingStyle`, which covers the label's 90-day window whatever the
    * `timeframe`.
+   * `tradingStyleCounts` gives the size of every label in the same response: each count is the
+   * `totalCount` this request would report with `tradingStyle` set to that label, under the same
+   * `timeframe` and `include*` filters and whichever label the request itself selects.
    *
    * @throws {NuanzeServerFailureError} With `BAD_REQUEST`, `INVALID_CURSOR`,
    * `CURSOR_FILTER_MISMATCH`, or `INVALID_SUBACCOUNT` when filters, the cursor, or `viewAs`
@@ -391,6 +394,11 @@ export class NuanzeClient {
    * item as `viewer` without altering pagination: `viewer` is null when `viewAs` is omitted or
    * the follower does not actively follow that subaccount, and a filter-excluded followed row
    * keeps its item with `filteredRank` null.
+   * Pass `tradingStyle` to keep only followed subaccounts carrying that trading-style label:
+   * every `filteredRank` then counts within the label, and the cursor is bound to it.
+   * `tradingStyleCounts` gives the size of every label in the same response: how many followed
+   * subaccounts this request would list for each label, under the same `timeframe` and
+   * `include*` filters and whichever label the request itself selects.
    *
    * @throws {NuanzeServerFailureError} With `BAD_REQUEST`, `INVALID_CURSOR`,
    * `CURSOR_FILTER_MISMATCH`, or `INVALID_SUBACCOUNT` when params, the cursor, the follower
@@ -413,8 +421,10 @@ export class NuanzeClient {
    * subaccount to position, both as bytes32 subaccount hex (the SDK `subaccountToHex` form).
    * `item.globalRank` reflects the subaccount's true position across the full global subaccount
    * leaderboard, independent of the follow graph and of the `includeUntraded`, `includePrivate`,
-   * and `includeUnclaimed` filters, while `filteredRank` counts only the follower's followed
-   * subaccounts passing the request's active filters: a subaccount the follower does not follow
+   * `includeUnclaimed`, and `tradingStyle` filters, while `filteredRank` counts only the
+   * follower's followed subaccounts passing the request's active filters (with `tradingStyle`
+   * set, one carrying another label, or none, is excluded): a subaccount the follower does not
+   * follow
    * yields `filteredRank` null with `item` null, an existing but filter-excluded followed row
    * keeps its full item with `filteredRank` null, and an included row carries both ranks. For an
    * inline lookup scoped to a ranked page, `getFollowedLeaderboard` accepts `viewAs` instead.
