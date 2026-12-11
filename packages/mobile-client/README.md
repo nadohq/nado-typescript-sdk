@@ -523,10 +523,8 @@ without gas. Generate one lowercase UUID v4 per claim attempt and reuse it when 
 original claim. Claims below `summary.minClaim` are rejected. Track an open claim through `summary.activeClaim`.
 
 ```ts
-const claim = await mobile.claimCreatorEarnings({
-  ...auth,
-  claimId: crypto.randomUUID(),
-});
+const claimId = crypto.randomUUID();
+const claim = await mobile.claimCreatorEarnings({ ...auth, claimId });
 ```
 
 ### Notifications V2

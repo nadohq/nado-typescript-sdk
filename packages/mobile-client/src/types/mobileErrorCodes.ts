@@ -102,7 +102,7 @@ export const MOBILE_ERROR_CODES = {
   SOCIAL_FEED_VIEWER_TOKEN_EXPIRED: 6330,
   /** Attribution digests are empty, over 50 or repeated, or the item ID is not a lowercase UUID. */
   INVALID_ORDER_ATTRIBUTION: 6500,
-  /** Creator claim ID is not a lowercase UUID v4, or a claim history limit or cursor is invalid. */
+  /** Creator claim ID is not a lowercase UUID v4. */
   INVALID_CREATOR_REQUEST: 6501,
   /** Claimable creator earnings are below the summary's minimum claim amount. */
   CREATOR_CLAIM_BELOW_MINIMUM: 6502,
