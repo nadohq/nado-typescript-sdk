@@ -1,0 +1,341 @@
+import { describe, expect, it } from '@jest/globals';
+import { Subaccount, subaccountToHex } from '@nadohq/shared';
+import { InternalAxiosRequestConfig } from 'axios';
+import { createWalletClient, http, zeroAddress } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { ink } from 'viem/chains';
+import { MobileClient } from './MobileClient';
+import { buildSignedMobileRequest } from './signing';
+import {
+  MOBILE_ERROR_CODES,
+  MobileLoginSession,
+  MobileLoginSessionStore,
+  MobileServerAuthTokenPairResponse,
+  MobileServerFailureError,
+  MobileServerFailureResponse,
+  MobileServerSubmitTipResponse,
+} from './types';
+
+const owner = privateKeyToAccount(
+  '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b786907',
+);
+const walletClient = createWalletClient({
+  account: owner,
+  chain: ink,
+  transport: http(),
+});
+const subaccount: Subaccount = {
+  subaccountOwner: owner.address,
+  subaccountName: 'default',
+};
+const sender = subaccountToHex(subaccount);
+const auth = {
+  ...subaccount,
+  chainId: ink.id,
+  verifyingAddr: '0x0000000000000000000000000000000000000001',
+} as const;
+const url = 'https://mobile.example/mobile/v1';
+
+function tokenPair(n: number): MobileServerAuthTokenPairResponse {
+  return {
+    status: 'success',
+    access_token: `access-${n}`,
+    token_type: 'Bearer',
+    expires_in: 900,
+    access_token_expires_at_ms: 1_000 + n,
+    refresh_token: `refresh-${n}`,
+    refresh_token_expires_at_ms: 2_000 + n,
+    session: {
+      id: '550e8400-e29b-41d4-a716-446655440000',
+      wallet: owner.address.toLowerCase() as `0x${string}`,
+      scope: 'wallet',
+      subaccount: null,
+      signer: owner.address.toLowerCase() as `0x${string}`,
+      signer_kind: 'owner',
+      chain_id: ink.id,
+      created_at_ms: 1,
+      last_refreshed_at_ms: 1,
+      expires_at_ms: 2_000 + n,
+    },
+  };
+}
+
+function storedSession(n: number): MobileLoginSession {
+  return {
+    accessToken: `access-${n}`,
+    accessTokenExpiresAtMs: 1_000 + n,
+    refreshToken: `refresh-${n}`,
+    refreshTokenExpiresAtMs: 2_000 + n,
+    session: {
+      id: '550e8400-e29b-41d4-a716-446655440000',
+      wallet: owner.address.toLowerCase() as `0x${string}`,
+      scope: 'wallet',
+      subaccount: null,
+      signer: owner.address.toLowerCase() as `0x${string}`,
+      signerKind: 'owner',
+      chainId: ink.id,
+      createdAtMs: 1,
+      lastRefreshedAtMs: 1,
+      expiresAtMs: 2_000 + n,
+    },
+  };
+}
+
+function failure(errorCode: number): MobileServerFailureResponse {
+  return {
+    status: 'failure',
+    error: 'mock',
+    error_code: errorCode,
+    request_type: 'auth_refresh',
+  };
+}
+
+class MemoryStore implements MobileLoginSessionStore {
+  constructor(public value: MobileLoginSession | undefined) {}
+
+  get() {
+    return Promise.resolve(this.value);
+  }
+
+  set(session: MobileLoginSession | undefined) {
+    this.value = session;
+    return Promise.resolve();
+  }
+}
+
+interface SentRequest {
+  url: string | undefined;
+  authorization: unknown;
+  data: unknown;
+}
+
+type Route = (request: SentRequest) => { status: number; data: unknown };
+
+/**
+ * Mocks the transport: each request is recorded and answered by `route`. The first `holdFirst` requests
+ * are answered only once all of them were sent, so they overlap.
+ */
+function mockClient(
+  opts: Partial<ConstructorParameters<typeof MobileClient>[0]>,
+  route: Route,
+  holdFirst = 0,
+) {
+  const client = new MobileClient({ url, ...opts });
+  const sent: SentRequest[] = [];
+  const held: (() => void)[] = [];
+  client.axiosInstance.defaults.adapter = async (
+    config: InternalAxiosRequestConfig,
+  ) => {
+    const request = {
+      url: config.url?.slice(url.length),
+      authorization: config.headers.get('Authorization'),
+      data: config.data as unknown,
+    };
+    sent.push(request);
+    if (sent.length <= holdFirst) {
+      await new Promise<void>((resolve) => {
+        held.push(resolve);
+        if (held.length === holdFirst) {
+          held.forEach((release) => release());
+        }
+      });
+    }
+    const { status, data } = route(request);
+    return { data, status, statusText: 'mock', headers: {}, config };
+  };
+  return { client, sent };
+}
+
+const submitTipResponse: MobileServerSubmitTipResponse & {
+  status: 'success';
+} = {
+  status: 'success',
+  tip_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  tip_status: 'sending',
+  version: '1',
+  submitted_at_ms: 1,
+  gateway: { status: 'accepted', error_code: null, error_name: null },
+  processing_reason: null,
+};
+
+describe('[mobile-client]: login sessions', () => {
+  it('sends signed operations with the Bearer token instead of a signature', async () => {
+    const { client, sent } = mockClient(
+      { loginSessionStore: new MemoryStore(storedSession(1)) },
+      ({ url }) =>
+        url === '/query'
+          ? {
+              status: 200,
+              data: {
+                status: 'success',
+                creator_rate_bps: 1000,
+                creator_rate_source: 'default',
+                creator_rate_label: null,
+                creator_rate_ends_at_ms: null,
+                claimable_x18: '0',
+                lifetime_x18: '0',
+              },
+            }
+          : { status: 200, data: { status: 'success' } },
+    );
+
+    await client.setBio({ ...auth, bio: 'hello' });
+    await client.getCreatorEarningsSummary(auth);
+
+    expect(sent).toEqual([
+      {
+        url: '/execute',
+        authorization: 'Bearer access-1',
+        data: JSON.stringify({ type: 'set_bio', bio: 'hello', sender }),
+      },
+      {
+        url: '/query',
+        authorization: 'Bearer access-1',
+        data: JSON.stringify({ type: 'creator_earnings_summary', sender }),
+      },
+    ]);
+  });
+
+  it.each([
+    ['no store', undefined],
+    ['an empty store', new MemoryStore(undefined)],
+  ])('keeps the EIP-712 signed body with %s', async (_, loginSessionStore) => {
+    const { client, sent } = mockClient(
+      { walletClient, loginSessionStore },
+      () => ({ status: 200, data: { status: 'success' } }),
+    );
+    const nonce = 1_800_000_000_000n << 20n;
+
+    await client.setBio({ ...auth, nonce, bio: 'hello' });
+
+    const expected = await buildSignedMobileRequest({
+      ...auth,
+      nonce,
+      walletClient,
+      inner: { type: 'set_bio', bio: 'hello' },
+    });
+    expect(sent).toEqual([
+      {
+        url: '/execute',
+        authorization: undefined,
+        data: JSON.stringify(expected),
+      },
+    ]);
+  });
+
+  it('refreshes once on 6803 and resends the same submit_tip body with the new token', async () => {
+    const store = new MemoryStore(storedSession(1));
+    const { client, sent } = mockClient(
+      { loginSessionStore: store },
+      ({ url, authorization }) => {
+        if (url === '/auth/refresh') {
+          return { status: 200, data: tokenPair(2) };
+        }
+        return authorization === 'Bearer access-1'
+          ? { status: 401, data: failure(6803) }
+          : { status: 200, data: submitTipResponse };
+      },
+    );
+
+    await client.submitTip({
+      ...auth,
+      recipientSubaccount: { ...subaccount, subaccountName: 'other' },
+      backgroundId: 'default',
+      visibility: 'private',
+      withdrawal: {
+        sender,
+        productId: 0,
+        amount: '1000000',
+        nonce: '1',
+        sendTo: zeroAddress,
+        appendix: 0,
+      },
+      withdrawalSignature: `0x${'11'.repeat(65)}`,
+      maxFeeX18: 0,
+    });
+
+    expect(sent.map(({ url, authorization }) => [url, authorization])).toEqual([
+      ['/execute', 'Bearer access-1'],
+      ['/auth/refresh', undefined],
+      ['/execute', 'Bearer access-2'],
+    ]);
+    expect(sent[1].data).toBe(JSON.stringify({ refresh_token: 'refresh-1' }));
+    expect(sent[2].data).toBe(sent[0].data);
+    expect(store.value).toEqual(storedSession(2));
+  });
+
+  it('shares one refresh between concurrent 6803 responses', async () => {
+    const store = new MemoryStore(storedSession(1));
+    const { client, sent } = mockClient(
+      { loginSessionStore: store },
+      ({ url, authorization }) => {
+        if (url === '/auth/refresh') {
+          return { status: 200, data: tokenPair(2) };
+        }
+        return authorization === 'Bearer access-1'
+          ? { status: 401, data: failure(6803) }
+          : { status: 200, data: { status: 'success' } };
+      },
+      2,
+    );
+
+    await Promise.all([
+      client.setBio({ ...auth, bio: 'a' }),
+      client.setBio({ ...auth, bio: 'b' }),
+    ]);
+
+    expect(sent.filter(({ url }) => url === '/auth/refresh')).toHaveLength(1);
+    expect(
+      sent
+        .filter(({ url }) => url === '/execute')
+        .map(({ authorization }) => authorization),
+    ).toEqual([
+      'Bearer access-1',
+      'Bearer access-1',
+      'Bearer access-2',
+      'Bearer access-2',
+    ]);
+  });
+
+  it('clears the store and does not retry when the refresh finds the session revoked', async () => {
+    const store = new MemoryStore(storedSession(1));
+    const { client, sent } = mockClient(
+      { loginSessionStore: store },
+      ({ url }) =>
+        url === '/auth/refresh'
+          ? { status: 401, data: failure(6805) }
+          : { status: 401, data: failure(6803) },
+    );
+
+    const error = await client
+      .setBio({ ...auth, bio: 'hello' })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(MobileServerFailureError);
+    expect((error as MobileServerFailureError).errorCode).toBe(
+      MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
+    );
+    expect(sent.map(({ url }) => url)).toEqual(['/execute', '/auth/refresh']);
+    expect(store.value).toBeUndefined();
+  });
+
+  it('keeps the tokens and does not retry when the refresh is unavailable', async () => {
+    const store = new MemoryStore(storedSession(1));
+    const { client, sent } = mockClient(
+      { loginSessionStore: store },
+      ({ url }) =>
+        url === '/auth/refresh'
+          ? {
+              status: 503,
+              data: failure(MOBILE_ERROR_CODES.SERVICE_UNAVAILABLE),
+            }
+          : { status: 401, data: failure(6803) },
+    );
+
+    await expect(client.setBio({ ...auth, bio: 'hello' })).rejects.toThrow(
+      MobileServerFailureError,
+    );
+    expect(sent.map(({ url }) => url)).toEqual(['/execute', '/auth/refresh']);
+    expect(store.value).toEqual(storedSession(1));
+  });
+});

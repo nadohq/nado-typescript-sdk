@@ -11,6 +11,7 @@ import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import { bytesToString, keccak256, zeroAddress, zeroHash } from 'viem';
 import {
   mapMobileAttributeOrdersResult,
+  mapMobileAuthNonce,
   mapMobileAvatarPreset,
   mapMobileAvatarSelectionToServer,
   mapMobileAvatarUpload,
@@ -20,6 +21,7 @@ import {
   mapMobileFollowListPage,
   mapMobileFollowListParamsToServer,
   mapMobileFollowMutationResult,
+  mapMobileLoginSession,
   mapMobileNotificationCapabilitiesToServer,
   mapMobileNotificationInboxV2,
   mapMobileNotificationInboxV2ParamsToServer,
@@ -71,14 +73,17 @@ import {
   mapMobileTipsHistoryParamsToServer,
 } from './dataMappers';
 import {
+  buildMobileSiweMessage,
   buildSignedMobileRequest,
+  canonicalizeMobileInner,
   getMobileNonce,
+  MobileAuthenticatedRequest,
   MobileSignedInner,
   MobileSignedInnerByType,
   MobileSignedInnerParams,
-  MobileSignedRequest,
 } from './signing';
 import {
+  GetMobileAuthNonceParams,
   GetMobileCreatorEarningsSummaryParams,
   GetMobileFeedChartDrawingParams,
   GetMobileFeedCommentsParams,
@@ -117,6 +122,7 @@ import {
   GetMobileUsernameAvailabilityParams,
   MobileAttributeOrdersParams,
   MobileAttributeOrdersResult,
+  MobileAuthNonce,
   MobileAvatarPreset,
   MobileAvatarUpload,
   MobileCreateAvatarUploadParams,
@@ -130,6 +136,10 @@ import {
   MobileFollowBatchResultItem,
   MobileFollowListPage,
   MobileFollowMutationResult,
+  MobileLoginParams,
+  MobileLoginSession,
+  MobileLoginSessionStore,
+  MobileLoginSessionTarget,
   MobileMarkNotificationsSeenParams,
   MobileMarkTipsSeenParams,
   MobileNotificationInboxV2,
@@ -187,11 +197,18 @@ import {
   MobileUpdateNotificationSettingsV2Params,
   MobileUpdateNotificationSubscriptionsParams,
   MobileUsernameAvailability,
+  MobileVerifyAuthParams,
   ResolveMobileFeedActionParams,
   ResolveMobileFeedPositionParams,
   SearchMobileProfilesParams,
 } from './types/clientTypes';
+import { MOBILE_ERROR_CODES } from './types/mobileErrorCodes';
 import { MobileServerFailureError } from './types/MobileServerFailureError';
+import {
+  MobileServerAuthNonceRequest,
+  MobileServerAuthNonceResponse,
+  MobileServerAuthTokenPairResponse,
+} from './types/serverAuthTypes';
 import { MobileServerSuccessResponse } from './types/serverBaseTypes';
 import {
   MobileServerExecuteResult,
@@ -245,7 +262,19 @@ export interface MobileClientOpts {
    * If provided, identifies the calling client, sent as a header with every request.
    */
   clientType?: string;
+  /**
+   * If provided, holds the Login Session. While it holds one, signed operations send
+   * `Authorization: Bearer` instead of asking a wallet for an EIP-712 signature.
+   */
+  loginSessionStore?: MobileLoginSessionStore;
 }
+
+/** Refresh failures that mean the Login Session is gone and a new SIWE sign-in is needed. */
+const DEAD_LOGIN_SESSION_ERROR_CODES: number[] = [
+  MOBILE_ERROR_CODES.AUTH_INVALID_TOKEN,
+  MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
+  MOBILE_ERROR_CODES.AUTH_SESSION_EXPIRED,
+];
 
 /**
  * Client for the Nado mobile service API: usernames, bios, avatars, public profile lookups, the global
@@ -255,6 +284,8 @@ export interface MobileClientOpts {
 export class MobileClient {
   readonly opts: MobileClientOpts;
   readonly axiosInstance: AxiosInstance;
+  // Shared by concurrent 6803 retries so a rotated refresh token is presented once.
+  private loginSessionRefresh: Promise<MobileLoginSession> | undefined;
 
   constructor(opts: MobileClientOpts) {
     this.opts = opts;
@@ -275,6 +306,127 @@ export class MobileClient {
     linkedSignerWalletClient: WalletClientWithAccount | null,
   ) {
     this.opts.linkedSignerWalletClient = linkedSignerWalletClient ?? undefined;
+  }
+
+  /*
+  Login Sessions
+   */
+
+  /**
+   * Signs in with one SIWE signature: fetches a nonce, builds the message, signs it and verifies it. A
+   * `wallet` scope is signed by the owner wallet; a `subaccount` scope by the linked signer, or the owner
+   * wallet when there is none. The new session is written to the store.
+   *
+   * @throws {WalletNotProvidedError} If the required signer is not configured.
+   * @throws {MobileServerFailureError} If the domain is not allowed (6801) or verification fails (6802).
+   */
+  async login(params: MobileLoginParams): Promise<MobileLoginSession> {
+    const { walletClient, linkedSignerWalletClient } = this.opts;
+    const signer =
+      params.scope === 'wallet'
+        ? walletClient
+        : (linkedSignerWalletClient ?? walletClient);
+    if (!signer) {
+      throw new WalletNotProvidedError();
+    }
+    const target: MobileLoginSessionTarget =
+      params.scope === 'wallet'
+        ? { wallet: signer.account.address }
+        : {
+            sender: subaccountToHex({
+              subaccountOwner: params.subaccountOwner,
+              subaccountName: params.subaccountName,
+            }),
+          };
+    const origin = { domain: params.domain, uri: params.uri };
+    const nonce = await this.getAuthNonce({ ...origin, ...target });
+    const message = buildMobileSiweMessage({
+      ...origin,
+      ...target,
+      address: signer.account.address,
+      chainId: nonce.chainId,
+      nonce: nonce.nonce,
+      issuedAt: nonce.issuedAt,
+      expirationTime: nonce.expiresAt,
+      statement: params.statement,
+    });
+    const signature = await signer.signMessage({ message });
+    return this.verifyAuth({ message, signature });
+  }
+
+  /**
+   * First step of {@link login}, for signing outside the client. Build the message with
+   * {@link buildMobileSiweMessage} from the returned strings, sign it, and pass it to {@link verifyAuth}
+   * within 60 seconds.
+   *
+   * @throws {MobileServerFailureError} If the request is invalid (6800) or the domain is not allowed (6801).
+   */
+  async getAuthNonce(
+    params: GetMobileAuthNonceParams,
+  ): Promise<MobileAuthNonce> {
+    const { domain, uri } = params;
+    const body: MobileServerAuthNonceRequest =
+      params.wallet != null
+        ? { domain, uri, wallet: params.wallet }
+        : { domain, uri, sender: params.sender };
+    return mapMobileAuthNonce(
+      await this.postAuth<MobileServerAuthNonceResponse>('nonce', body),
+    );
+  }
+
+  /**
+   * Last step of {@link login}, for signing outside the client. The new session is written to the store.
+   *
+   * @throws {MobileServerFailureError} If the message is not canonical (6800), the domain is not allowed
+   * (6801), or verification fails (6802).
+   */
+  async verifyAuth(
+    params: MobileVerifyAuthParams,
+  ): Promise<MobileLoginSession> {
+    const session = mapMobileLoginSession(
+      await this.postAuth<MobileServerAuthTokenPairResponse>('verify', {
+        message: params.message,
+        signature: params.signature,
+      }),
+    );
+    await this.opts.loginSessionStore?.set(session);
+    return session;
+  }
+
+  /**
+   * Rotates the stored refresh token and writes the new tokens to the store. Concurrent calls share one
+   * request. Signed operations call this on an expired access token (6803), so callers rarely need it.
+   *
+   * @throws {Error} If no Login Session is stored.
+   * @throws {MobileServerFailureError} If the session is gone (6804, 6805, 6806), in which case the store is
+   * cleared, or on a transient failure such as HTTP 503, in which case the tokens are kept.
+   */
+  async refreshAuth(): Promise<MobileLoginSession> {
+    this.loginSessionRefresh ??= this.refreshStoredLoginSession().finally(
+      () => {
+        this.loginSessionRefresh = undefined;
+      },
+    );
+    return this.loginSessionRefresh;
+  }
+
+  /**
+   * Revokes the stored Login Session and clears the store, even if the request fails. Does nothing when no
+   * session is stored.
+   *
+   * @throws {MobileServerFailureError} If the service rejects the request; the store is still cleared.
+   */
+  async logout(): Promise<void> {
+    const store = this.opts.loginSessionStore;
+    const session = await store?.get();
+    if (!store || !session) {
+      return;
+    }
+    try {
+      await this.postAuth('logout', { refresh_token: session.refreshToken });
+    } finally {
+      await store.set(undefined);
+    }
   }
 
   /*
@@ -1850,11 +2002,28 @@ export class MobileClient {
 
   // Returns the request narrowed to `type` so `execute` can infer its response from the request it is given,
   // instead of being told the type a second time at the call site.
+  // With a stored Login Session the body carries no `signature` or `nonce`, and `query` / `execute` send it
+  // with the Bearer token instead.
   protected async getSignedRequest<T extends MobileSignedInner['type']>(
     type: T,
     params: MobileSignedRequestParams,
     innerParams: MobileSignedInnerParams<T>,
-  ): Promise<MobileSignedRequest<MobileSignedInnerByType<T>>> {
+  ): Promise<MobileAuthenticatedRequest<MobileSignedInnerByType<T>>> {
+    const inner = {
+      type,
+      ...innerParams,
+    } as unknown as MobileSignedInnerByType<T>;
+
+    if (await this.opts.loginSessionStore?.get()) {
+      return {
+        ...(canonicalizeMobileInner(inner) as MobileSignedInnerByType<T>),
+        sender: subaccountToHex({
+          subaccountOwner: params.subaccountOwner,
+          subaccountName: params.subaccountName,
+        }),
+      };
+    }
+
     // Use the linked signer if provided, otherwise use the default signer provided to the client
     const walletClient =
       this.opts.linkedSignerWalletClient ?? this.opts.walletClient;
@@ -1863,10 +2032,6 @@ export class MobileClient {
       throw new WalletNotProvidedError();
     }
 
-    const inner = {
-      type,
-      ...innerParams,
-    } as unknown as MobileSignedInnerByType<T>;
     return buildSignedMobileRequest({ ...params, walletClient, inner });
   }
 
@@ -1925,17 +2090,15 @@ export class MobileClient {
 
   /**
    * Sends an authenticated read through the signed query route.
-   * @param body - Canonical inner payload with its signature, sender, and nonce.
+   * @param body - Canonical inner payload with its sender, plus its signature and nonce unless it uses the
+   * Login Session.
    * @returns The successful query envelope and its type-specific payload.
    * @throws {MobileServerFailureError} For a structured service failure, including non-2xx responses.
    */
   protected async query<T extends MobileServerSignedQueryRequestType>(
-    body: MobileSignedRequest & { type: T },
+    body: MobileAuthenticatedRequest & { type: T },
   ): Promise<MobileServerSignedQuerySuccessResponse<T>> {
-    const response = await this.axiosInstance.post<unknown>(
-      `${this.opts.url}/query`,
-      body,
-    );
+    const response = await this.postAuthenticated('/query', body, body);
     this.checkResponseStatus(response);
     this.checkServerStatus(response);
     return response.data as MobileServerSignedQuerySuccessResponse<T>;
@@ -1944,7 +2107,7 @@ export class MobileClient {
   // `T` is inferred from the body's `type` rather than declared by the caller, for the same reason
   // `publicQuery` spells its body out as an intersection: an indexed access is not an inference site.
   protected async execute<T extends MobileServerExecuteRequestType>(
-    body: MobileSignedRequest & { type: T },
+    body: MobileAuthenticatedRequest & { type: T },
     fileBytes?: Uint8Array,
   ): Promise<MobileServerExecuteSuccessResponse<T>> {
     const multipart =
@@ -1954,12 +2117,11 @@ export class MobileClient {
     if (multipart) {
       this.checkFeedImageRequestSize(multipart.body.byteLength);
     }
-    const response = await this.axiosInstance.post<MobileServerExecuteResult>(
-      `${this.opts.url}/execute`,
+    const response = await this.postAuthenticated(
+      '/execute',
+      body,
       multipart?.body ?? body,
-      multipart
-        ? { headers: { 'Content-Type': multipart.contentType } }
-        : undefined,
+      multipart ? { 'Content-Type': multipart.contentType } : undefined,
     );
 
     this.checkResponseStatus(response);
@@ -1999,6 +2161,84 @@ export class MobileClient {
     );
     const data = await this.execute(request, params.fileBytes);
     return mapMobileSocialFeedUploadedImage(data.image);
+  }
+
+  /**
+   * Posts a signed body as is. A body without a signature goes out with the stored access token instead.
+   * On 6803 the token is refreshed and the request is sent once more. The service rejects an expired token
+   * before running the operation, so the second send cannot apply a write twice.
+   */
+  private async postAuthenticated(
+    path: '/query' | '/execute',
+    body: MobileAuthenticatedRequest,
+    data: unknown,
+    headers?: Record<string, string>,
+  ): Promise<AxiosResponse<unknown>> {
+    const url = `${this.opts.url}${path}`;
+    if (body.signature != null) {
+      return this.axiosInstance.post<unknown>(
+        url,
+        data,
+        headers ? { headers } : undefined,
+      );
+    }
+    const send = (accessToken: string) =>
+      this.axiosInstance.post<unknown>(url, data, {
+        headers: { ...headers, Authorization: `Bearer ${accessToken}` },
+      });
+    const { accessToken } = await this.getStoredLoginSession();
+    const response = await send(accessToken);
+    if (
+      !isMobileServerFailureResponse(response.data) ||
+      response.data.error_code !== MOBILE_ERROR_CODES.AUTH_ACCESS_TOKEN_EXPIRED
+    ) {
+      return response;
+    }
+    const refreshed = await this.refreshAuth();
+    return send(refreshed.accessToken);
+  }
+
+  private async refreshStoredLoginSession(): Promise<MobileLoginSession> {
+    const { refreshToken } = await this.getStoredLoginSession();
+    try {
+      const session = mapMobileLoginSession(
+        await this.postAuth<MobileServerAuthTokenPairResponse>('refresh', {
+          refresh_token: refreshToken,
+        }),
+      );
+      await this.opts.loginSessionStore?.set(session);
+      return session;
+    } catch (error) {
+      if (
+        error instanceof MobileServerFailureError &&
+        DEAD_LOGIN_SESSION_ERROR_CODES.includes(error.errorCode)
+      ) {
+        await this.opts.loginSessionStore?.set(undefined);
+      }
+      throw error;
+    }
+  }
+
+  private async getStoredLoginSession(): Promise<MobileLoginSession> {
+    const session = await this.opts.loginSessionStore?.get();
+    if (!session) {
+      throw new Error('No Mobile Login Session is stored. Call login first.');
+    }
+    return session;
+  }
+
+  private async postAuth<T extends MobileServerSuccessResponse>(
+    path: 'nonce' | 'verify' | 'refresh' | 'logout',
+    data: unknown,
+  ): Promise<T> {
+    const response = await this.axiosInstance.post<unknown>(
+      `${this.opts.url}/auth/${path}`,
+      data,
+    );
+    this.checkResponseStatus(response);
+    this.checkServerStatus(response);
+    // checkServerStatus throws on failure responses so the cast to the success response is acceptable here
+    return response.data as T;
   }
 
   private checkFeedImageRequestSize(byteLength: number): void {

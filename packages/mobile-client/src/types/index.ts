@@ -3,6 +3,7 @@ export * from './mobileErrorCodes';
 export * from './MobileServerFailureError';
 export * from './MobileUnsupportedFeedItemError';
 export * from './MobileUnsupportedNotificationRouteError';
+export * from './serverAuthTypes';
 export * from './serverBaseTypes';
 export * from './serverExecuteTypes';
 export * from './serverModelTypes';

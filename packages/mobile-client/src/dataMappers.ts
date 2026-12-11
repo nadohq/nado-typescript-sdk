@@ -17,6 +17,7 @@ import {
   GetMobileTipCollateralMappingsParams,
   GetMobileTipsHistoryParams,
   MobileAttributeOrdersResult,
+  MobileAuthNonce,
   MobileAvatarPreset,
   MobileAvatarSelection,
   MobileAvatarUpload,
@@ -28,6 +29,8 @@ import {
   MobileFollowMutationResult,
   MobileFollowSummary,
   MobileIdentitySummary,
+  MobileLoginSession,
+  MobileLoginSessionMetadata,
   MobileNotificationCapabilities,
   MobileNotificationInboxV2,
   MobileNotificationPayloadV2,
@@ -123,6 +126,11 @@ import {
 } from './types/clientTypes';
 import { MobileUnsupportedFeedItemError } from './types/MobileUnsupportedFeedItemError';
 import { MobileUnsupportedNotificationRouteError } from './types/MobileUnsupportedNotificationRouteError';
+import {
+  MobileServerAuthNonceResponse,
+  MobileServerAuthTokenPairResponse,
+  MobileServerLoginSessionMetadata,
+} from './types/serverAuthTypes';
 import {
   MobileServerAttributeOrdersResponse,
   MobileServerAvatarUploadResponse,
@@ -2367,4 +2375,53 @@ function mapTipHistoryCommon(
 
 function mapTipNullableAmount(value: string | null): BigNumber | null {
   return value === null ? null : toBigNumber(value);
+}
+
+/**
+ * Maps a SIWE nonce response, keeping the RFC 3339 strings unchanged for the message.
+ */
+export function mapMobileAuthNonce(
+  server: MobileServerAuthNonceResponse,
+): MobileAuthNonce {
+  return {
+    nonce: server.nonce,
+    issuedAt: server.issued_at,
+    expiresAt: server.expires_at,
+    issuedAtMs: server.issued_at_ms,
+    expiresAtMs: server.expires_at_ms,
+    chainId: server.chain_id,
+    resource: server.resource,
+  };
+}
+
+function mapMobileLoginSessionMetadata(
+  server: MobileServerLoginSessionMetadata,
+): MobileLoginSessionMetadata {
+  return {
+    id: server.id,
+    wallet: server.wallet,
+    scope: server.scope,
+    subaccount: server.subaccount,
+    signer: server.signer,
+    signerKind: server.signer_kind,
+    chainId: server.chain_id,
+    createdAtMs: server.created_at_ms,
+    lastRefreshedAtMs: server.last_refreshed_at_ms,
+    expiresAtMs: server.expires_at_ms,
+  };
+}
+
+/**
+ * Maps the token pair returned by `verify` and `refresh` to the value kept in a Login Session store.
+ */
+export function mapMobileLoginSession(
+  server: MobileServerAuthTokenPairResponse,
+): MobileLoginSession {
+  return {
+    accessToken: server.access_token,
+    accessTokenExpiresAtMs: server.access_token_expires_at_ms,
+    refreshToken: server.refresh_token,
+    refreshTokenExpiresAtMs: server.refresh_token_expires_at_ms,
+    session: mapMobileLoginSessionMetadata(server.session),
+  };
 }

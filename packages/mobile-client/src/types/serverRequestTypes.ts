@@ -471,11 +471,19 @@ export type MobileServerSignedQueryRequestType =
  * writes (e.g. `execute_set_username`), or `query_*` for signed reads. Unlike the EIP-712 method,
  * these values never carry the `mobile:` prefix. Protected image reads use `feed_image` or
  * `feed_comment_image` without a route prefix; malformed multipart uploads use `execute_image_upload`.
+ * Login Session routes use `auth_*`, and a rejected Bearer header on `/execute` or `/query` uses
+ * `execute_auth` or `query_auth`.
  */
 export type MobileServerRequestType =
   | 'feed_image'
   | 'feed_comment_image'
   | 'execute_image_upload'
+  | 'auth_nonce'
+  | 'auth_verify'
+  | 'auth_refresh'
+  | 'auth_logout'
+  | 'execute_auth'
+  | 'query_auth'
   | `query_${MobileServerSignedQueryRequestType}`
   | `public_query_${MobileServerPublicQueryRequestType}`
   | `public_execute_${MobileServerPublicExecuteRequestType}`

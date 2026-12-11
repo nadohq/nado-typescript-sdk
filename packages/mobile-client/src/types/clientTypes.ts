@@ -5,7 +5,7 @@ import {
   Subaccount,
 } from '@nadohq/shared';
 import BigNumber from 'bignumber.js';
-import { Hex } from 'viem';
+import { Address, Hex } from 'viem';
 import {
   MobileCreatorRateSource,
   MobileFeedMarginMode,
@@ -2687,4 +2687,160 @@ export interface MobileReceivedTipsPage {
   tips: MobileReceivedTipCard[];
   /** Opaque next cursor, or null when pagination is complete. */
   nextCursor: string | null;
+}
+
+/** SIWE domain and URI. The pair must be on the service allowlist, and `domain` must be `host[:port]` of `uri`. */
+export interface MobileAuthOrigin {
+  /** SIWE domain, e.g. `purps.app`. */
+  domain: string;
+  /** SIWE URI, e.g. `https://purps.app`. Browsers must use their own `Origin`. */
+  uri: string;
+}
+
+/**
+ * What a Login Session acts for: a wallet, which only the owner may sign in for, or one bytes32 subaccount,
+ * which the owner or its linked signer may sign in for.
+ */
+export type MobileLoginSessionTarget =
+  | {
+      /** Wallet for a wallet-wide owner session. */
+      wallet: Address;
+      /** Not set for a wallet target. */
+      sender?: undefined;
+    }
+  | {
+      /** Bytes32 subaccount for a subaccount-bound session. */
+      sender: Hex;
+      /** Not set for a subaccount target. */
+      wallet?: undefined;
+    };
+
+/**
+ * Params for {@link MobileClient.getAuthNonce}.
+ */
+export type GetMobileAuthNonceParams = MobileAuthOrigin &
+  MobileLoginSessionTarget;
+
+/**
+ * Single-use SIWE nonce, valid for 60 seconds.
+ */
+export interface MobileAuthNonce {
+  /** Nonce for the SIWE `Nonce` line. */
+  nonce: string;
+  /** Server time for the SIWE `Issued At` line. Copy it unchanged; a device clock ahead of the server fails. */
+  issuedAt: string;
+  /** Server time for the SIWE `Expiration Time` line. Copy it unchanged. */
+  expiresAt: string;
+  /** `issuedAt` in Unix milliseconds. */
+  issuedAtMs: number;
+  /** `expiresAt` in Unix milliseconds. */
+  expiresAtMs: number;
+  /** Chain ID for the SIWE `Chain ID` line. */
+  chainId: number;
+  /** Lowercase resource URN the message must name. */
+  resource: string;
+}
+
+/**
+ * Params for {@link buildMobileSiweMessage}.
+ */
+export type MobileSiweMessageParams = MobileAuthOrigin &
+  MobileLoginSessionTarget & {
+    /** Signer address; the message carries it EIP-55 checksummed. */
+    address: Address;
+    /** Chain ID from the nonce response. */
+    chainId: number;
+    /** Nonce from the nonce response. */
+    nonce: string;
+    /** `issuedAt` from the nonce response, unchanged. */
+    issuedAt: string;
+    /** `expiresAt` from the nonce response, unchanged. */
+    expirationTime: string;
+    /** Statement shown to the user. Defaults to {@link MOBILE_SIWE_STATEMENT}. */
+    statement?: string;
+  };
+
+/**
+ * Params for {@link MobileClient.verifyAuth}.
+ */
+export interface MobileVerifyAuthParams {
+  /** SIWE message exactly as signed. */
+  message: string;
+  /** EIP-191 `personal_sign` signature of `message`. */
+  signature: Hex;
+}
+
+/**
+ * Params for {@link MobileClient.login}. A `wallet` scope is signed by the owner wallet and authorizes any
+ * non-isolated subaccount of it. A `subaccount` scope is signed by the linked signer, or the owner wallet when
+ * there is none, and authorizes only that subaccount.
+ */
+export type MobileLoginParams = MobileAuthOrigin & {
+  /** Statement shown to the user. Defaults to {@link MOBILE_SIWE_STATEMENT}. */
+  statement?: string;
+} & (
+    | {
+        /** Wallet-wide owner session for the configured wallet. */
+        scope: 'wallet';
+      }
+    | ({
+        /** Session bound to one subaccount. */
+        scope: 'subaccount';
+      } & Subaccount)
+  );
+
+/**
+ * Login Session metadata.
+ */
+export interface MobileLoginSessionMetadata {
+  /** Login Session UUID. */
+  id: string;
+  /** Owning wallet, lowercase. */
+  wallet: Address;
+  /** Wallet-wide owner session, or a session bound to one subaccount. */
+  scope: 'wallet' | 'subaccount';
+  /** Bound bytes32 subaccount for a `subaccount` scope, otherwise null. */
+  subaccount: Hex | null;
+  /** SIWE signer, lowercase. */
+  signer: Address;
+  /** Whether the signer is the wallet owner or its linked signer. */
+  signerKind: 'owner' | 'linked';
+  /** Chain ID the session was created on. */
+  chainId: number;
+  /** Creation time in Unix milliseconds. */
+  createdAtMs: number;
+  /** Last refresh time in Unix milliseconds. */
+  lastRefreshedAtMs: number;
+  /** End of the sliding 90-day refresh window in Unix milliseconds. */
+  expiresAtMs: number;
+}
+
+/**
+ * Tokens and metadata of a Login Session, as kept in a {@link MobileLoginSessionStore}.
+ */
+export interface MobileLoginSession {
+  /** Short-lived access token sent as `Authorization: Bearer`. */
+  accessToken: string;
+  /** Access token expiry in Unix milliseconds, by the server clock. */
+  accessTokenExpiresAtMs: number;
+  /** Refresh token. Every refresh rotates it, so store the new one. */
+  refreshToken: string;
+  /** Refresh token expiry in Unix milliseconds, by the server clock. */
+  refreshTokenExpiresAtMs: number;
+  /** Session the tokens belong to. */
+  session: MobileLoginSessionMetadata;
+}
+
+/**
+ * Persistent storage for the Login Session, e.g. secure device storage or browser storage. While it holds a
+ * session, signed requests use `Authorization: Bearer` instead of an EIP-712 signature.
+ */
+export interface MobileLoginSessionStore {
+  /** Returns the stored session, or undefined when signed out. */
+  get():
+    | Promise<MobileLoginSession | undefined>
+    | MobileLoginSession
+    | undefined;
+  /** Replaces the stored session; undefined clears it. */
+  set(session: MobileLoginSession | undefined): Promise<void> | void;
 }

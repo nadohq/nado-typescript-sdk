@@ -2,7 +2,8 @@
 
 HTTP client for the Nado mobile service API. Manages usernames, bios, avatars, public profile lookups,
 global and session-based trade feeds, the follower/following graph, privacy settings, and push notification
-devices/preferences. Public queries require no wallet; authenticated operations use EIP-712 + msgpack signing.
+devices/preferences. Public queries require no wallet; authenticated operations use EIP-712 + msgpack signing,
+or a SIWE Login Session when one is stored.
 
 [Full SDK Documentation](https://nadohq.github.io/nado-typescript-sdk/index.html)
 
@@ -613,6 +614,62 @@ On 6312, open a fresh session for the original target and use the returned viewe
 `feed_thread` uses `rootItemId` and optional `replyItemId` as `anchorReplyId`. Show unavailable
 content when the target cannot be read.
 Tip receipt read state, Inbox read state, and push delivery are independent.
+
+### Login Sessions
+
+One SIWE signature at login replaces the per-request EIP-712 signature. Pass a `loginSessionStore` with async
+or sync `get` / `set` (back it with secure device storage on mobile, browser storage on web), then call `login`:
+
+```ts
+const mobile = new MobileClient({
+  url: MOBILE_CLIENT_ENDPOINTS.inkMainnet,
+  walletClient,
+  loginSessionStore: {
+    get: async () => {
+      const value = await SecureStore.getItemAsync('nado-login-session');
+      return value ? JSON.parse(value) : undefined;
+    },
+    set: async (session) => {
+      if (session) {
+        await SecureStore.setItemAsync('nado-login-session', JSON.stringify(session));
+      } else {
+        await SecureStore.deleteItemAsync('nado-login-session');
+      }
+    },
+  },
+});
+
+// Wallet-wide owner session, signed by `walletClient`
+await mobile.login({ domain: 'purps.app', uri: 'https://purps.app', scope: 'wallet' });
+// Or a session bound to one subaccount, signed by the linked signer if set, else `walletClient`
+await mobile.login({
+  domain: 'purps.app',
+  uri: 'https://purps.app',
+  scope: 'subaccount',
+  subaccountOwner: walletClient.account.address,
+  subaccountName: 'default',
+});
+```
+
+`domain` and `uri` must be on the service allowlist; in a browser `uri` must equal the page origin. With
+`createNadoClient`, pass `mobileLoginSessionStore` next to `chainEnv`.
+
+While the store holds a session, every signed query and execute (including `submitTip` and image uploads)
+sends `Authorization: Bearer <accessToken>` with `sender` and without `signature` / `nonce`, and asks no wallet
+to sign. The signing params (`chainId`, `verifyingAddr`, `nonce`) are then unused. `submitTip` still needs the
+owner-signed withdrawal. Without a store or a stored session, requests are signed as before.
+
+- An expired access token (`AUTH_ACCESS_TOKEN_EXPIRED`, 6803) triggers one refresh, which rotates both tokens and
+  writes them to the store, and the request is retried once with the same body. Concurrent requests share one
+  refresh. The service rejects the expired token before running the operation, so the retry cannot apply a
+  write twice.
+- If the refresh fails with `AUTH_INVALID_TOKEN` (6804), `AUTH_SESSION_REVOKED` (6805) or
+  `AUTH_SESSION_EXPIRED` (6806), the session is gone: the store is cleared and the error is thrown. Call `login`
+  again; requests made meanwhile fall back to EIP-712 signing.
+- Any other refresh failure, such as HTTP 503 or a network error, keeps the tokens and throws.
+- `logout` revokes the stored session and always clears the store.
+- For signing outside the client, use `getAuthNonce`, `buildMobileSiweMessage` and `verifyAuth`. Copy the
+  nonce response's `issuedAt` and `expiresAt` unchanged into the message.
 
 ### Linked Signers
 
