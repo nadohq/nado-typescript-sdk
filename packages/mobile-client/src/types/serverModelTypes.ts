@@ -33,6 +33,55 @@ export interface MobileServerAvatarPreset {
  */
 export type MobileCreatorRateSource = 'assigned' | 'default';
 
+/** Public states of a creator Payout Claim. A `failed` claim returns its amount to claimable. */
+export const MOBILE_CREATOR_CLAIM_STATUSES = [
+  'processing',
+  'under_review',
+  'paid',
+  'credited',
+  'failed',
+] as const;
+
+/**
+ * State of a creator Payout Claim. `paid` is confirmed on-chain and waiting in Endpoint slow mode;
+ * `credited` has reached the margin balance.
+ */
+export type MobileCreatorClaimStatus =
+  (typeof MOBILE_CREATOR_CLAIM_STATUSES)[number];
+
+/** States of an open creator Payout Claim; settled claims are never active. */
+export type MobileCreatorActiveClaimStatus = Extract<
+  MobileCreatorClaimStatus,
+  'processing' | 'under_review'
+>;
+
+/** The open creator Payout Claim, as returned inside `creator_earnings_summary`. */
+export interface MobileServerCreatorActiveClaim {
+  claim_id: string;
+  status: MobileCreatorActiveClaimStatus;
+  /** Claimed amount as an x18 integer string. */
+  amount_x18: string;
+  /** Payout transaction hash, or null until broadcast. */
+  tx_hash: Hex | null;
+}
+
+/** One creator Payout Claim. */
+export interface MobileServerCreatorClaim {
+  claim_id: string;
+  status: MobileCreatorClaimStatus;
+  /** Claimed amount as an x18 integer string. */
+  amount_x18: string;
+  requested_at_ms: number;
+  /** Null until the payout confirms on-chain. */
+  paid_at_ms: number | null;
+  /** Null until the Endpoint credits the margin balance. */
+  credited_at_ms: number | null;
+  /** Payout transaction hash, or null until broadcast. */
+  tx_hash: Hex | null;
+  /** Reason for a `failed` claim, otherwise null. */
+  failure_reason: string | null;
+}
+
 /**
  * Platform of a device registered for push notifications.
  */

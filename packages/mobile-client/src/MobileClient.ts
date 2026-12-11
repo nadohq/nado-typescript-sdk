@@ -14,6 +14,7 @@ import {
   mapMobileAvatarPreset,
   mapMobileAvatarSelectionToServer,
   mapMobileAvatarUpload,
+  mapMobileCreatorClaim,
   mapMobileCreatorEarningsSummary,
   mapMobileFeedPage,
   mapMobileFollowBatchResult,
@@ -119,10 +120,12 @@ import {
   MobileAttributeOrdersResult,
   MobileAvatarPreset,
   MobileAvatarUpload,
+  MobileClaimCreatorEarningsParams,
   MobileCreateAvatarUploadParams,
   MobileCreateFeedCommentParams,
   MobileCreateFeedImageUploadParams,
   MobileCreateFeedPostParams,
+  MobileCreatorClaim,
   MobileCreatorEarningsSummary,
   MobileFeedChartDrawingParams,
   MobileFeedImageRequest,
@@ -1466,6 +1469,29 @@ export class MobileClient {
       mapMobileSubmitTipParamsToServer(params),
     );
     return mapMobileSubmitTipResult(await this.execute(request));
+  }
+
+  /**
+   * Claims all of the signing Identity's claimable creator earnings into its Endpoint margin balance. The
+   * service pays the gas. Retrying with the same `claimId` returns the original claim, and a new `claimId`
+   * while a claim is processing returns that open claim.
+   * @param params - Wallet authentication for an Identity Subaccount and a lowercase UUID v4 claim ID.
+   * @returns The admitted or open claim; read {@link MobileClient.getCreatorEarningsSummary} for its progress.
+   * @throws {WalletNotProvidedError} If neither a linked signer nor a default wallet is configured.
+   * @throws {MobileServerFailureError} With `CREATOR_CLAIM_BELOW_MINIMUM`, `CREATOR_PAYOUTS_UNAVAILABLE`,
+   * `CREATOR_CLAIM_CONFLICT`, `CREATOR_CLAIM_UNDER_REVIEW`, `INVALID_CREATOR_REQUEST` or
+   * `INVALID_IDENTITY_TARGET`.
+   */
+  async claimCreatorEarnings(
+    params: MobileClaimCreatorEarningsParams,
+  ): Promise<MobileCreatorClaim> {
+    const request = await this.getSignedRequest(
+      'claim_creator_earnings',
+      params,
+      { claim_id: params.claimId },
+    );
+    const { claim } = await this.execute(request);
+    return mapMobileCreatorClaim(claim);
   }
 
   /**

@@ -6,6 +6,7 @@ import {
 import {
   MobileOrderAttributionRejectReason,
   MobileOrderAttributionStatus,
+  MobileServerCreatorClaim,
   MobileServerSocialFeedAuthor,
   MobileServerSocialFeedDrawing,
   MobileServerSocialFeedItem,
@@ -108,6 +109,11 @@ export interface MobileServerSubmitTipResponse {
   processing_reason: string | null;
 }
 
+/** Admitted, replayed or already open creator Payout Claim. */
+export interface MobileServerClaimCreatorEarningsResponse {
+  claim: MobileServerCreatorClaim;
+}
+
 /**
  * Success payloads for each signed `execute`, keyed by request `type`. Mutations return either the success
  * envelope alone or authoritative post-commit state; avatar upload creation returns a temporary grant.
@@ -152,6 +158,8 @@ export interface MobileServerExecuteResponseByType {
   register_expo_token: MobileServerEmptyExecuteResponse;
   set_follow: MobileServerFollowMutationResponse;
   set_follow_batch: MobileServerFollowBatchResponse;
+  /** The admitted claim, or the sender's already open one. */
+  claim_creator_earnings: MobileServerClaimCreatorEarningsResponse;
 }
 
 /**
