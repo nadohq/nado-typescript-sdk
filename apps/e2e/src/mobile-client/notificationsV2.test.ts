@@ -38,6 +38,7 @@ const tipAndFeedTypes: MobileNotificationTypeId[] = [
   'tip_replied',
   'feed_liked',
   'feed_replied',
+  'following_post',
 ];
 
 const capabilities: MobileNotificationCapabilities = {
@@ -677,13 +678,19 @@ function assertTipAndFeedNotification(
       assert.ok(data.route.name === 'feed_thread');
       assertNonEmptyString(data.route.replyItemId, 'replyItemId');
       break;
+    case 'following_post':
+      assert.ok(data.route.name === 'feed_thread');
+      assert.equal(data.route.replyItemId, null);
+      break;
     default:
       assert.fail(
         'The new-type Inbox filter must exclude legacy notification types.',
       );
   }
-  assertNonEmptyString(data.title, 'notification title');
-  assertNonEmptyString(data.body, 'notification body');
+  if (data.typeId !== 'following_post') {
+    assertNonEmptyString(data.title, 'notification title');
+    assertNonEmptyString(data.body, 'notification body');
+  }
   switch (data.route.name) {
     case 'tip':
       assertNonEmptyString(data.route.tipId, 'tipId');

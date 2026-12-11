@@ -615,6 +615,12 @@ await mobile.markNotificationsSeen({ ...auth, notificationIds: displayedNotifica
 and `feed_replied` routes to `feed_thread`. New notification data uses payload version 2 and template
 version 1. Push eligibility requires both a declared type and route; Inbox filters only by type.
 
+`following_post` uses `feed_thread` with the published post's `rootItemId` and `replyItemId: null`.
+On a backend that supports this type, include `following_post` in the device's `typeIds` and Inbox
+`supportedTypes`, and include `feed_thread` in the device's `routes`. A backend without this type
+rejects the registration with HTTP 400/6201. The existing v2 `followingPosts` setting controls
+these notifications independently of `followingTrades`.
+
 For a `tip_thread` route with an `originPostId`, open that root with
 `anchorTipItemId: route.feedItemId`, then find any `replyItemId` inside the group. On original 6313 or
 Tip anchor 6318, try an independent thread rooted at `feedItemId`, optionally with `anchorReplyId`.

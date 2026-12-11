@@ -112,6 +112,7 @@ export const MOBILE_NOTIFICATION_TYPE_IDS = [
   'tip_replied',
   'feed_liked',
   'feed_replied',
+  'following_post',
 ] as const;
 
 /** Notification types supported by the v2 payload protocol and this SDK's decoder. */
