@@ -432,8 +432,8 @@ export class MobileClient {
    * Fetches chronological For You recommendations with server-side author/thread constraints.
    * Includes public Tips by default. Market or minimum-notional filters exclude Tips.
    * Always public, with optional viewAs for relationship state. Preserve the session, viewAs, filters, and limit
-   * when paging, including through empty pages with a nextCursor. Reopen the read session on 6312.
-   * On 6330, obtain a new viewer token before reopening the session.
+   * when paging, including through empty pages with a nextCursor. On 6312, reopen the session with the
+   * current viewer token and use the token returned by the fresh read.
    * @param params - Filters, pagination, optional viewing account, and browser credential; no signing identity.
    * @returns A fixed-session page with its ranking version and new-content watermark.
    * @throws {MobileServerFailureError} On invalid parameters, session mismatch/expiry, or unavailable data.
@@ -593,8 +593,8 @@ export class MobileClient {
    * if the item version is unchanged.
    * Null clears only nullable fields. On reset, an omitted publicTipTotal clears its prior display value;
    * other omitted fields remain unchanged. Retain a Tip's immutable payment identifiers and amount.
-   * Stop polling off-screen. Reopen the read session on 6312.
-   * On 6330, obtain a new viewer token before reopening the session.
+   * Stop polling off-screen. On 6312, reopen the read session with the current viewer token and use the
+   * returned token for subsequent polls.
    * @param params - Session, visible IDs, update baseline, sequence, and matching read identity.
    * @returns Item/position patches, revoked targets, and a new-content hint.
    * @throws {MobileServerFailureError} On invalid or unauthorized targets, session expiry, or unavailable data.
@@ -1240,9 +1240,10 @@ export class MobileClient {
    * count, not their parents. Missing, deleted, unpublished, excluded, or unsupported targets are skipped.
    * A successful response does not identify skipped items. Read interaction.viewCount for current counts.
    * This operation is not idempotent: retrying an uncertain result may count twice. No automatic retry is made.
+   * On 6312, open a fresh read with the current viewer token and use the returned token for further reports.
    * @param params - The 1–50 canonical lowercase item UUIDs and optional opaque viewer credential.
    * @returns Only the success status, even when every target was skipped.
-   * @throws {MobileServerFailureError} On invalid parameters, disabled writes, rate limiting, or unavailable data.
+   * @throws {MobileServerFailureError} On invalid parameters, expired viewer token, disabled writes, rate limiting, or unavailable data.
    */
   async recordFeedViews(
     params: MobileRecordFeedViewsParams,

@@ -843,7 +843,7 @@ export function mapMobileSocialFeedTraderBadge(
 }
 
 /**
- * Maps author identity, relationship state, and optional qualification badge.
+ * Maps author identity, relationship state, optional qualification badge, and trading style.
  * @param server - The service response.
  * @returns The mapped feed author.
  */
@@ -857,6 +857,7 @@ export function mapMobileSocialFeedAuthor(
       server.trader_badge === null
         ? null
         : mapMobileSocialFeedTraderBadge(server.trader_badge),
+    tradingStyle: server.trading_style,
     traderDataStatus: server.trader_data_status,
   };
 }

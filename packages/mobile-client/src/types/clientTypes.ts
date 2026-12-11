@@ -51,6 +51,7 @@ import {
   MobileSocialFeedTraderBadgeCode,
   MobileSocialFeedTraderDataStatus,
   MobileSocialFeedTradingResolution,
+  MobileSocialFeedTradingStyle,
   MobileSocialFeedType,
   MobileSocialFeedUnavailableTarget,
   MobileTipCollateralClassification,
@@ -927,6 +928,8 @@ export interface MobileSocialFeedAuthor extends MobileIdentitySummary {
   isFollowing: boolean | null;
   /** Null when no qualifying badge is available. */
   traderBadge: MobileSocialFeedTraderBadge | null;
+  /** Null when the author has too little recent data or is inactive. */
+  tradingStyle: MobileSocialFeedTradingStyle | null;
   /** Stale means the last successful cohort is used after a refresh failure. */
   traderDataStatus: MobileSocialFeedTraderDataStatus;
 }
