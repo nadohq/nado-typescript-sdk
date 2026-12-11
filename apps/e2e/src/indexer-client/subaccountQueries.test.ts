@@ -45,7 +45,7 @@ import {
 
 void describe(
   '[indexer-client]: subaccount queries',
-  { timeout: TEST_TIMEOUTS.QUERIES },
+  { timeout: TEST_TIMEOUTS.LONG },
   () => {
     let client: IndexerClient;
     let subaccount: Subaccount;

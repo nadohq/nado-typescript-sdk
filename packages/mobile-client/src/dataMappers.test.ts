@@ -250,17 +250,17 @@ function makePublicTip(
 }
 
 function makeTipReply(
-  tipItemId: string,
+  tip: MobileServerSocialFeedTip,
   overrides: Partial<MobileServerSocialFeedReply> = {},
 ): MobileServerSocialFeedReply {
   return {
     ...reply,
     market: null,
-    root_item_id: tipItemId,
+    root_item_id: tip.id,
     original: {
-      id: tipItemId,
-      author: post.author,
-      created_at_ms: makePublicTip().created_at_ms,
+      id: tip.id,
+      author: tip.author,
+      created_at_ms: tip.created_at_ms,
       text_excerpt: 'Thank you 🙌',
       position: null,
       has_analysis: false,
@@ -1377,14 +1377,15 @@ describe('[mobile-client]: public Tip mapping', () => {
     });
 
     it('maps a readable origin and marketless reply previews without changing their order', () => {
-      const tip = makePublicTip();
-      const first = makeTipReply(tip.id);
-      const second = makeTipReply(tip.id, {
+      const tip = makePublicTip({ created_at_ms: 1791072210000 });
+      const first = makeTipReply(tip);
+      const second = makeTipReply(tip, {
         id: '77777777-7777-4777-8777-777777777777',
         reply_to_item_id: first.id,
         reply_to_author: first.author,
       });
-      const server = makePublicTip({
+      const server: MobileServerSocialFeedTip = {
+        ...tip,
         note: 'Thanks for sharing 💸',
         origin_post_id: post.id,
         origin_availability: 'available',
@@ -1394,7 +1395,7 @@ describe('[mobile-client]: public Tip mapping', () => {
           total_count: 12,
           next_cursor: 'OpaquePreviewCursor',
         },
-      });
+      };
       const mapped = mapMobileSocialFeedTip(server);
 
       expect(mapped.note).toBe(server.note);
@@ -1447,8 +1448,8 @@ describe('[mobile-client]: public Tip mapping', () => {
   describe('mapMobileSocialFeedThreadGroup', () => {
     it('keeps a Tip and its flat descendants together without adding a wrapper', () => {
       const tip = makePublicTip();
-      const child = makeTipReply(tip.id);
-      const descendant = makeTipReply(tip.id, {
+      const child = makeTipReply(tip);
+      const descendant = makeTipReply(tip, {
         id: '77777777-7777-4777-8777-777777777777',
         reply_to_item_id: child.id,
       });
@@ -1494,7 +1495,7 @@ describe('[mobile-client]: public Tip mapping', () => {
         const tip = makePublicTip();
         const mapped = mapMobileSocialFeedCommentsPage({
           comments: [
-            { ...tip, replies: [makeTipReply(tip.id)] },
+            { ...tip, replies: [makeTipReply(tip)] },
             { ...reply, replies: [] },
           ],
           total_count: 18,
