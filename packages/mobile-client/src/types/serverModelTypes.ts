@@ -49,15 +49,20 @@ export const MOBILE_CREATOR_CLAIM_STATUSES = [
 export type MobileCreatorClaimStatus =
   (typeof MOBILE_CREATOR_CLAIM_STATUSES)[number];
 
+/** States of an open creator Payout Claim; settled claims are never active. */
+export type MobileCreatorActiveClaimStatus = Extract<
+  MobileCreatorClaimStatus,
+  'processing' | 'under_review'
+>;
+
 /** The open creator Payout Claim, as returned inside `creator_earnings_summary`. */
 export interface MobileServerCreatorActiveClaim {
   claim_id: string;
-  /** `processing` or `under_review`; settled claims are never active. */
-  status: MobileCreatorClaimStatus;
+  status: MobileCreatorActiveClaimStatus;
   /** Claimed amount as an x18 integer string. */
   amount_x18: string;
   /** Payout transaction hash, or null until broadcast. */
-  tx_hash: string | null;
+  tx_hash: Hex | null;
 }
 
 /** One creator Payout Claim. */
@@ -72,7 +77,7 @@ export interface MobileServerCreatorClaim {
   /** Null until the Endpoint credits the margin balance. */
   credited_at_ms: number | null;
   /** Payout transaction hash, or null until broadcast. */
-  tx_hash: string | null;
+  tx_hash: Hex | null;
   /** Reason for a `failed` claim, otherwise null. */
   failure_reason: string | null;
 }

@@ -7,6 +7,7 @@ import {
 import BigNumber from 'bignumber.js';
 import { Hex } from 'viem';
 import {
+  MobileCreatorActiveClaimStatus,
   MobileCreatorClaimStatus,
   MobileCreatorRateSource,
   MobileFeedMarginMode,
@@ -559,12 +560,11 @@ export interface MobileCreatorEarningsSummary {
 /** The open creator Payout Claim. */
 export interface MobileCreatorActiveClaim {
   claimId: string;
-  /** `processing` or `under_review`; settled claims are never active. */
-  status: MobileCreatorClaimStatus;
+  status: MobileCreatorActiveClaimStatus;
   /** Claimed amount in x18 USD units. */
   amount: BigNumber;
   /** Payout transaction hash, or null until broadcast. */
-  txHash: string | null;
+  txHash: Hex | null;
 }
 
 /** One creator Payout Claim. */
@@ -579,7 +579,7 @@ export interface MobileCreatorClaim {
   /** Null until the Endpoint credits the margin balance. */
   creditedAtMs: number | null;
   /** Payout transaction hash, or null until broadcast. */
-  txHash: string | null;
+  txHash: Hex | null;
   /** Reason for a `failed` claim, otherwise null. */
   failureReason: string | null;
 }
