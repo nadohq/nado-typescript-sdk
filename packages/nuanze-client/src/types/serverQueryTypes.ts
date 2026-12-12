@@ -11,6 +11,7 @@ import type {
   NuanzeSourceInterval,
   NuanzeTradingStyle,
   NuanzeTradingStyleBreakdown,
+  NuanzeTradingStyleCounts,
 } from './clientModelTypes';
 import { NuanzeNewsStory } from './clientModelTypes';
 import { NuanzeErrorCode } from './nuanzeErrorCodes';
@@ -111,6 +112,7 @@ export interface NuanzeServerWalletLeaderboardPositionResponse {
 export interface NuanzeServerSubaccountLeaderboardResponse {
   timeframe: NuanzeLeaderboardTimeframe;
   totalCount: number;
+  tradingStyleCounts: NuanzeTradingStyleCounts;
   items: NuanzeServerSubaccountLeaderboardItem[];
   nextCursor: string | null;
   viewer: {
@@ -168,6 +170,7 @@ export interface NuanzeServerSubaccountStatsResponse {
  */
 export interface NuanzeServerFollowedLeaderboardResponse {
   timeframe: NuanzeLeaderboardTimeframe;
+  tradingStyleCounts: NuanzeTradingStyleCounts;
   items: NuanzeServerFollowedLeaderboardItem[];
   nextCursor: string | null;
   viewer: {

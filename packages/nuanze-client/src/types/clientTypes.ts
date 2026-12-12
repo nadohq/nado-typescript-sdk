@@ -46,6 +46,7 @@ import {
   NuanzeSubaccountMostTradedMarket,
   NuanzeTradingStyle,
   NuanzeTradingStyleBreakdown,
+  NuanzeTradingStyleCounts,
   NuanzeWalletPosition,
   NuanzeWalletTrade,
 } from './clientModelTypes';
@@ -300,6 +301,15 @@ export interface GetNuanzeSubaccountLeaderboardResponse {
   timeframe: NuanzeLeaderboardTimeframe;
   /** Total subaccounts matching the active filters. */
   totalCount: number;
+  /**
+   * Subaccounts per trading-style label. Each count is the `totalCount` the same request reports
+   * with `tradingStyle` set to that label: it follows `timeframe`, `includePrivate`,
+   * `includeUntraded`, and `includeUnclaimed` and ignores the request's own `tradingStyle`, so
+   * the counts stay the same whichever label is selected. Subaccounts with no label are in none
+   * of them, so they can sum to less than the `totalCount` of the request without
+   * `tradingStyle`.
+   */
+  tradingStyleCounts: NuanzeTradingStyleCounts;
   /** Ranked rows for this page. */
   items: NuanzeSubaccountLeaderboardItem[];
   /** Opaque cursor for the next page, or null when this is the final page. */
@@ -462,6 +472,12 @@ export interface GetNuanzeFollowedLeaderboardParams {
   includePrivate?: boolean;
   /** Include followed subaccounts without a claimed username, default true. */
   includeUnclaimed?: boolean;
+  /**
+   * Keep only followed subaccounts carrying this trading-style label. A subaccount with no label
+   * never matches. It counts as one of the active filters, so every `filteredRank` then counts
+   * within the label, and cursors are bound to it. Omit it to apply no trading-style filter.
+   */
+  tradingStyle?: NuanzeTradingStyle;
   /** Page size, 1-200, default 100. */
   limit?: number;
   /**
@@ -486,6 +502,14 @@ export interface GetNuanzeFollowedLeaderboardParams {
 export interface GetNuanzeFollowedLeaderboardResponse {
   /** Echoed timeframe. */
   timeframe: NuanzeLeaderboardTimeframe;
+  /**
+   * Followed subaccounts per trading-style label. Each count is the number of followed
+   * subaccounts the same request lists, across all pages, with `tradingStyle` set to that label:
+   * it follows `timeframe`, `includeUntraded`, `includePrivate`, and `includeUnclaimed` and
+   * ignores the request's own `tradingStyle`, so the counts stay the same whichever label is
+   * selected. Followed subaccounts with no label are in none of them.
+   */
+  tradingStyleCounts: NuanzeTradingStyleCounts;
   /** Actively followed subaccounts, sorted by PnL descending with nulls last. */
   items: NuanzeFollowedLeaderboardItem[];
   /** Opaque cursor for the next page, or null when this is the final page. */
@@ -528,6 +552,13 @@ export interface GetNuanzeFollowedLeaderboardPositionParams {
   includePrivate?: boolean;
   /** Include followed subaccounts without a claimed username in the filtered-rank population, default true. */
   includeUnclaimed?: boolean;
+  /**
+   * Keep only followed subaccounts carrying this trading-style label in the filtered-rank
+   * population. A subaccount with no label never matches, so `filteredRank` is then its rank
+   * within the label, or null when it carries another label or none. Omit it to apply no
+   * trading-style filter.
+   */
+  tradingStyle?: NuanzeTradingStyle;
 }
 
 /**
@@ -539,7 +570,7 @@ export interface GetNuanzeFollowedLeaderboardPositionResponse {
   /**
    * Rank among the follower's filter-passing followed subaccounts. Null when the follower does
    * not actively follow the subaccount or when the followed row is excluded by the active
-   * trading, privacy, or username-claim filters.
+   * trading, privacy, username-claim, or trading-style filters.
    */
   filteredRank: number | null;
   /**

@@ -480,6 +480,7 @@ export function mapNuanzeSubaccountLeaderboardResponse(
   return {
     timeframe: server.timeframe,
     totalCount: server.totalCount,
+    tradingStyleCounts: server.tradingStyleCounts,
     items: server.items.map(mapNuanzeSubaccountLeaderboardItem),
     nextCursor: server.nextCursor,
     viewer:
@@ -615,6 +616,7 @@ export function mapNuanzeFollowedLeaderboardResponse(
 ): GetNuanzeFollowedLeaderboardResponse {
   return {
     timeframe: server.timeframe,
+    tradingStyleCounts: server.tradingStyleCounts,
     items: server.items.map(mapNuanzeFollowedLeaderboardItem),
     nextCursor: server.nextCursor,
     viewer:

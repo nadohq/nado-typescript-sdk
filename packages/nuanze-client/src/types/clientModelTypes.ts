@@ -413,6 +413,13 @@ export const NUANZE_TRADING_STYLES = [
 export type NuanzeTradingStyle = (typeof NUANZE_TRADING_STYLES)[number];
 
 /**
+ * How many of a leaderboard's subaccounts carry each {@link NuanzeTradingStyle} label, with a key
+ * for every label and `0` where none carries it. Subaccounts with no label are in none of the
+ * counts.
+ */
+export type NuanzeTradingStyleCounts = Record<NuanzeTradingStyle, number>;
+
+/**
  * Every {@link NuanzeNotionalBucket} the API can report. Frozen USD ranges are small [10, 1000),
  * medium [1000, 10000), large [10000, 100000), and whale [100000, +infinity).
  */
