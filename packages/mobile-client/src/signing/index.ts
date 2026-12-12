@@ -1,3 +1,4 @@
+export * from './buildMobileSiweMessage';
 export * from './buildSignedMobileRequest';
 export * from './canonicalize';
 export * from './eip712MethodByType';
