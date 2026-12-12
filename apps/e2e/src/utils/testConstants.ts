@@ -49,7 +49,10 @@ export const TEST_SINGLE_TRACK_CONTEST_ID = 2 as const;
  */
 export const TEST_TIMEOUTS = {
   DEFAULT: 30_000,
+  /** Covers longer suites with sequential requests and rate-limit delays. */
   LONG: 60_000,
+  /** Covers the leaderboard suite's live ranking, filter, pagination, and cursor validation requests. */
+  LEADERBOARD_QUERIES: 120_000,
 } as const;
 
 /**

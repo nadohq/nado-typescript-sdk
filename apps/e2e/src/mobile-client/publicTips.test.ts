@@ -26,6 +26,10 @@ import {
 import { delay } from '../utils/delay';
 import { getMobileSignedParams } from '../utils/getMobileSignedParams';
 import { createTestContext } from '../utils/runWithContext';
+import {
+  assertMobileSocialFeedCompactCardTimestamp,
+  assertMobileSocialFeedOriginalTimestamps,
+} from '../utils/shapeAssertions';
 import { TEST_DELAYS, TEST_TIMEOUTS } from '../utils/testConstants';
 
 const tipOnlyFeedTypes: MobileSocialFeedType[] = ['tips'];
@@ -206,6 +210,12 @@ void describe(
       });
       assert.ok(byItemId.item.kind === 'tip');
       assertPublicTip(byItemId.item);
+      if (byItemId.item.original !== null && detail.item.original !== null) {
+        assert.equal(
+          byItemId.item.original.createdAtMs,
+          detail.item.original.createdAtMs,
+        );
+      }
       assert.equal(byItemId.item.tipId, detail.item.tipId);
       assert.equal(
         byItemId.readSession.sessionId,
@@ -221,13 +231,13 @@ void describe(
         viewAs,
         limit: 2,
       });
-      assertCommentPage(page, detail.item.id);
+      assertCommentPage(page, detail.item.id, detail.item.createdAtMs);
       assert.equal(page.anchorTipItemId, null);
       for (const group of page.comments) {
         assert.ok(group.kind === 'reply');
-        assertTipReply(group, detail.item.id);
+        assertTipReply(group, detail.item.id, detail.item.createdAtMs);
         for (const reply of group.replies)
-          assertTipReply(reply, detail.item.id);
+          assertTipReply(reply, detail.item.id, detail.item.createdAtMs);
       }
       if (page.nextCursor !== null) {
         const next = await mobile.getFeedComments({
@@ -238,7 +248,7 @@ void describe(
           cursor: page.nextCursor,
           limit: 2,
         });
-        assertCommentPage(next, detail.item.id);
+        assertCommentPage(next, detail.item.id, detail.item.createdAtMs);
         assert.equal(next.readSession.sessionId, page.readSession.sessionId);
         const firstIds = new Set(page.comments.map((group) => group.id));
         for (const group of next.comments) assert.ok(!firstIds.has(group.id));
@@ -253,7 +263,7 @@ void describe(
           anchorReplyId: firstReply.id,
           limit: 2,
         });
-        assertCommentPage(anchored, detail.item.id);
+        assertCommentPage(anchored, detail.item.id, detail.item.createdAtMs);
         assert.equal(anchored.anchorReplyId, firstReply.id);
         assert.ok(
           anchored.comments.some((group) => group.id === firstReply.id),
@@ -264,8 +274,15 @@ void describe(
     void test('anchors an original-post mixed thread to the Tip public Feed ID', async (testContext) => {
       const detail = await getLiveTipDetail(mobile, viewAs, testContext, true);
       if (!detail) return;
-      const rootItemId = detail.item.originPostId;
+      const { originPostId: rootItemId, original } = detail.item;
+      if (original === null) {
+        testContext.skip(
+          'The selected Tip origin became unreadable after discovery.',
+        );
+        return;
+      }
       assert.ok(rootItemId);
+      assert.equal(original.id, rootItemId);
       let page: MobileSocialFeedCommentsPage;
       try {
         page = await mobile.getFeedComments({
@@ -283,7 +300,7 @@ void describe(
         }
         throw error;
       }
-      assertCommentPage(page, rootItemId);
+      assertCommentPage(page, rootItemId, original.createdAtMs);
       assert.equal(page.anchorTipItemId, detail.item.id);
       assert.equal(page.anchorReplyId, null);
       const tipGroup = page.comments.find(
@@ -321,6 +338,20 @@ void describe(
         return;
       }
       assert.ok(patch);
+      assert.equal(Object.hasOwn(patch, 'original'), true);
+      if (patch.original != null) {
+        assertMobileSocialFeedCompactCardTimestamp(
+          patch.original,
+          'patch.original',
+        );
+        if (detail.item.original !== null) {
+          assert.equal(patch.original.id, detail.item.original.id);
+          assert.equal(
+            patch.original.createdAtMs,
+            detail.item.original.createdAtMs,
+          );
+        }
+      }
     });
   },
 );
@@ -352,10 +383,15 @@ async function getLiveTipDetail(
     return undefined;
   }
   try {
+    assertPublicTip(tip);
     const detail = await mobile.getFeedItem({ tipId: tip.tipId, viewAs });
     assert.ok(detail.item.kind === 'tip');
     assertPublicTip(detail.item);
     assert.equal(detail.item.id, tip.id);
+    if (detail.item.original !== null && tip.original !== null) {
+      assert.equal(detail.item.original.id, tip.original.id);
+      assert.equal(detail.item.original.createdAtMs, tip.original.createdAtMs);
+    }
     return { ...detail, item: detail.item };
   } catch (error: unknown) {
     if (isContentUnavailable(error)) {
@@ -369,6 +405,7 @@ async function getLiveTipDetail(
 }
 
 function assertPublicTip(tip: MobileSocialFeedTip): void {
+  assertMobileSocialFeedOriginalTimestamps(tip, 'tip');
   assert.equal(tip.kind, 'tip');
   assert.notEqual(tip.id, tip.tipId);
   assertNonEmptyString(tip.id, 'Tip Feed ID');
@@ -403,20 +440,27 @@ function assertPublicTip(tip: MobileSocialFeedTip): void {
     assertNonNegativeInteger(timestamp, 'Tip timestamp');
   assertBoolean(tip.capabilities.canLike, 'Tip canLike');
   assertBoolean(tip.capabilities.canComment, 'Tip canComment');
-  for (const reply of tip.commentPreview.items) assertTipReply(reply, tip.id);
+  for (const reply of tip.commentPreview.items)
+    assertTipReply(reply, tip.id, tip.createdAtMs);
 }
 
-function assertTipReply(reply: MobileSocialFeedReply, tipItemId: string): void {
+function assertTipReply(
+  reply: MobileSocialFeedReply,
+  tipItemId: string,
+  tipCreatedAtMs: number,
+): void {
   assert.equal(reply.kind, 'reply');
   assert.equal(reply.market, null);
   assert.equal(reply.rootItemId, tipItemId);
   assert.equal(reply.original.id, tipItemId);
   assert.equal(reply.original.position, null);
+  assert.equal(reply.original.createdAtMs, tipCreatedAtMs);
 }
 
 function assertCommentPage(
   page: MobileSocialFeedCommentsPage,
   rootItemId: string,
+  rootCreatedAtMs: number,
 ): void {
   assert.equal(Object.hasOwn(page, 'anchorTipItemId'), true);
   assertNonNegativeInteger(page.totalCount, 'totalCount');
@@ -434,16 +478,23 @@ function assertCommentPage(
   for (const group of page.comments) {
     assert.ok(group.kind === 'reply' || group.kind === 'tip');
     if (group.kind === 'tip') assertPublicTip(group);
-    else assert.equal(group.rootItemId, rootItemId);
+    else {
+      assertMobileSocialFeedOriginalTimestamps(group, 'comment group');
+      assert.equal(group.rootItemId, rootItemId);
+      assert.equal(group.original.createdAtMs, rootCreatedAtMs);
+    }
     assert.ok(!ids.has(group.id));
     ids.add(group.id);
     for (const reply of group.replies) {
+      assertMobileSocialFeedOriginalTimestamps(reply, 'thread reply');
       assert.equal(reply.kind, 'reply');
       assert.equal(
         reply.rootItemId,
         group.kind === 'tip' ? group.id : rootItemId,
       );
-      if (group.kind === 'tip') assertTipReply(reply, group.id);
+      if (group.kind === 'tip')
+        assertTipReply(reply, group.id, group.createdAtMs);
+      else assert.equal(reply.original.createdAtMs, rootCreatedAtMs);
       assert.equal(Object.hasOwn(reply, 'replies'), false);
       assert.ok(!ids.has(reply.id));
       ids.add(reply.id);
