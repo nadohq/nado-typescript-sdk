@@ -7,6 +7,29 @@ This file provides guidance to LLMs when working with code in this repository.
 The Nado TypeScript SDK is a monorepo containing utilities for interacting with the Nado Protocol API and contracts. The
 project uses Lerna for workspace management and provides a comprehensive SDK for trading on Nado.
 
+## Playbooks
+
+Common-task playbooks live under `docs/playbooks/<name>/SKILL.md` and are
+auto-discovered as skills by Claude Code and OpenCode via the `.opencode/skills`
+and `.claude/skills` symlinks, so there is no need to load them manually.
+Browse `docs/playbooks/` for the full list.
+
+## Core Principles
+
+- **Follow existing patterns.** Find the nearest similar method, type or mapper on `main` and match its structure.
+- **Minimal impact.** Touch only what is necessary. Timeout bumps, dependency updates and refactors the change does
+  not need go in their own PR.
+- **Keep the SDK thin.** A client method maps params, sends the request and maps the response. Don't add local
+  validation the server already does, or wrapper types and error classes that add nothing over the underlying client.
+- **No code without a consumer.** Every type, helper, constant and error code added in a change must be used by that
+  same change: by a client method, by an export a consumer needs, or by a test. No "we'll need it later".
+- **Reuse before writing new.** Before adding a helper or type, search `packages/shared/src` and the sibling files of
+  the package for an existing one.
+- **Don't break callers silently.** `nado-web-monorepo` and `nado-mobile` consume these packages. A removed, renamed
+  or widened export, a changed default, or a request that is sent differently is called out in the PR description.
+- **Stay on task.** When editing a doc comment, touch only the sentence(s) your change affects. Don't add JSDoc or
+  comments to code you didn't write or change.
+
 ## Key Commands
 
 ### Development
@@ -110,6 +133,61 @@ After making edits, **ALWAYS** run the following verification sequence:
 - **Fix errors immediately** - If any command fails, address issues and re-run the full sequence
 - **Build before adding E2E tests** - Always run `bun run build` before E2E testing to ensure packages are properly built
 - **Add basic sanity E2E tests** - Never skip writing E2E tests for new features, client APIs, or user flows
+- **Report what you ran** - Say which commands and which E2E suites ran and what they returned. If E2E could not run
+  (no `PRIVATE_KEY` in `apps/e2e/.env`), say "not run". A test plan someone else could run is not verification
+
+PR CI runs `bun run build`, `bun run typecheck`, `bun run test:unit`, the Node compatibility test
+(`bun --cwd apps/node-compat-test test`) and the full E2E suite against `inkTestnet`. It also fails when
+`bun install --frozen-lockfile` leaves the workspace dirty, so commit `bun.lock` changes made by `bun install`.
+
+## Pull Requests and Review
+
+- Fill in `.github/pull_request_template.md`, including **Consumer impact**: every breaking change and what web and
+  mobile must do when they upgrade
+- One change per PR, with a soft cap of 1000 changed lines / 30 files. Version bumps are made by the release commit
+  (`bun run publish-all`), not by a feature PR
+- Before requesting human review, self-review the branch with the `review-pr` playbook
+  (`docs/playbooks/review-pr/SKILL.md`) and resolve or rebut every finding
+- [REVIEW.md](./REVIEW.md) is the review standard: what counts as Important, what to ask and not assert, and what
+  not to report. Follow it when reviewing someone else's PR too
+
+## Writing Voice
+
+This covers everything an agent writes for a person to read: review comments, PR descriptions, commit
+messages, code comments and chat replies. Write the way a teammate writes in a review thread.
+
+- Put the point in the first sentence. Leave out praise, a recap of what the code does, and closing
+  summaries or offers of more help
+- Keep it as short as the point allows. A review comment is usually one to three sentences. A reply that
+  needs no explanation is one line ("Done.", "Renamed.", "Bumped the SDK.")
+- Ask when you are not sure, and say it plainly when you are. One "I think" where there is real doubt, not
+  a hedge on every sentence
+- Name the thing: the file, the symbol, the existing example to follow. Give the fix when you have one
+- Use the words a new teammate would already know. If a comment needs a term the codebase doesn't use,
+  explain it or pick another word
+- Use "I" and "we" and contractions as a person would
+- Punctuate with commas, periods and parentheses. No em dashes or en dashes, no emoji, no arrows between
+  clauses
+- Write plain sentences. No headers, bold labels or bullet lists inside a single comment, and backticks
+  only for identifiers and paths. Start a non-blocking comment with `nit:` and a must-fix one with
+  `Blocking:`
+- Skip filler words such as "leverage", "robust", "seamless", "comprehensive", "crucial" and "ensure"
+
+Comments in this voice:
+
+> nit: `Hex` is already imported here, use it for `txHash` to match the other tx-hash fields.
+
+> Why does `getFeedItem` need its own guard? The server already rejects that combination with 6310, and
+> the caller gets a `MobileServerFailureError` it can match on.
+
+> Blocking: this hand-copies the fields `mapMobileSocialFeedItemMetadata` already maps. Can it spread
+> that mapper and set the three new fields?
+
+The same blocking comment in the voice to avoid:
+
+> **Blocking — duplicated mapping logic.** This mapper hand-rolls what `mapMobileSocialFeedItemMetadata`
+> already provides — the base item fields. Consider consolidating to ensure consistency across the
+> codebase.
 
 ## TypeScript SDK Style Guide
 
