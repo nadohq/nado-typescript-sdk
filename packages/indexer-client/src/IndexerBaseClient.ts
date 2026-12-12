@@ -693,15 +693,18 @@ export class IndexerBaseClient {
   }
 
   /**
-   * Retrieves a subaccount's historical positions, ordered descending by `openId`.
-   * Positions are tracked for every product except the quote product.
+   * Retrieves a subaccount's historical positions, ordered descending by `openId`, or by
+   * `closeId` when `orderByCloseId` is set. Positions are tracked for every product except
+   * the quote product.
    *
    * The response also includes the boundary events (with their transactions) at each
    * position's open and close, or open and latest update while still open; join them
    * to positions via `openId` / `closeId` / `submissionIndex`.
    *
-   * To paginate, pass the last returned position's `openId - 1` as the next request's
-   * `startCursor`.
+   * To paginate, pass the last returned position's `openId - 1` (or `closeId - 1` when
+   * ordering by close) as the next request's `startCursor`. `limit` is a target: positions
+   * opened by the same transaction (closed, when ordering by close) are never split, so a
+   * page can be longer.
    *
    * @param params
    */
@@ -714,8 +717,10 @@ export class IndexerBaseClient {
         subaccountName: params.subaccount.subaccountName,
       }),
       product_id: params.productId,
+      product_ids: params.productIds,
       isolated: params.isolated,
       open: params.open,
+      order_by_close_id: params.orderByCloseId,
       idx: params.startCursor,
       limit: params.limit,
     });

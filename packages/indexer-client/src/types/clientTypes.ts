@@ -627,18 +627,29 @@ export interface GetIndexerPositionsParams {
    * subaccount, so always query with the parent.
    */
   subaccount: Subaccount;
-  /** When provided, only return positions of the specified product. */
+  /** When provided, only return positions of the specified product. Cannot be combined with `productIds`. */
   productId?: number;
+  /** When provided, only return positions of these products. Must be non-empty. Cannot be combined with `productId`. */
+  productIds?: number[];
   /** `true`: only isolated positions, `false`: only cross positions. Omit for both. */
   isolated?: boolean;
   /** `true`: only positions that are still open, `false`: only closed positions. Omit for both. */
   open?: boolean;
   /**
-   * Max `openId`, inclusive. To paginate, pass the last returned position's
-   * `openId - 1` as the next request's `startCursor`.
+   * `true`: order by `closeId` descending (most recently closed first) instead of `openId`.
+   * Requires `open: false`; the server rejects any other combination.
+   */
+  orderByCloseId?: boolean;
+  /**
+   * Max `openId`, or max `closeId` when `orderByCloseId` is set, inclusive. To paginate,
+   * pass the last returned position's `openId - 1` (or `closeId - 1`) as the next
+   * request's `startCursor`.
    */
   startCursor?: string;
-  /** Max number of positions to return. Defaults to 100, max 500. */
+  /**
+   * Target number of positions to return. Defaults to 100, max 500. A page can be longer:
+   * positions opened by the same transaction (closed, with `orderByCloseId`) are never split.
+   */
   limit?: number;
 }
 
