@@ -22,6 +22,39 @@ const notification: MobileServerNotificationInboxItem = {
 };
 
 describe('notification Inbox compatibility boundaries', () => {
+  it('maps a followed trader publication to the root Feed thread', () => {
+    const rootItemId = '33333333-3333-4333-8333-333333333333';
+    const page = mapMobileNotificationInboxV2({
+      notifications: [
+        {
+          ...notification,
+          type_id: 'following_post',
+          data: {
+            ...notification.data,
+            type_id: 'following_post',
+            route: {
+              name: 'feed_thread',
+              root_item_id: rootItemId,
+              reply_item_id: null,
+            },
+          },
+        },
+      ],
+      next_cursor: null,
+    });
+
+    const item = page.notifications[0];
+    expect(item.typeId).toBe('following_post');
+    expect(item.data.typeId).toBe('following_post');
+    expect(item.data.route).toEqual({
+      name: 'feed_thread',
+      rootItemId,
+      replyItemId: null,
+    });
+    expect(item.data).not.toHaveProperty('title');
+    expect(item.data).not.toHaveProperty('body');
+  });
+
   describe('first-seen state', () => {
     const cases: {
       name: string;
