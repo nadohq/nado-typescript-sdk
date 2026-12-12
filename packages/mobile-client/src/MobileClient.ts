@@ -500,9 +500,16 @@ export class MobileClient {
   }
 
   /**
-   * Fetches an author's content visible to viewAs, including that account's own hidden content.
+   * Fetches visible content authored by the requested subaccount and public Tips it sent or received.
+   * A received Tip's author is its sender. Authors can also read their own hidden content.
+   * Setting `marketCategory` or `minimumNotional` excludes Tips, as does a nonempty `feedTypes`
+   * filter that omits `tips`.
+   * Providing a `sessionId` reuses that session even when `cursor` is omitted.
+   * When an older Profile Feed session returns `SOCIAL_FEED_SESSION_MISMATCH` (6311) after an upgrade,
+   * discard the session, page cursors, and update cursor, then read the first page again.
+   * A valid viewer token may be reused.
    * @param params - Target identity, filters, pagination, and optional public viewing account.
-   * @returns An author page without main-feed ranking or cohort fields.
+   * @returns A profile feed page and its read session.
    * @throws {MobileServerFailureError} On invalid parameters, session errors, or inaccessible content.
    * @throws {MobileUnsupportedFeedItemError} If the service returns an unsupported item kind.
    */
@@ -511,6 +518,8 @@ export class MobileClient {
   ): Promise<MobileSocialFeedPage> {
     const body: MobileServerPublicQueryRequest<'profile_feed'> = {
       type: 'profile_feed',
+      // TODO: Remove this compatibility flag once the service includes public Tips by default.
+      include_tips: true,
       subaccount: subaccountToHex(params.subaccount),
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),

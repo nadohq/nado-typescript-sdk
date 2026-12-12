@@ -1,5 +1,6 @@
 import {
   MOBILE_ERROR_CODES,
+  MOBILE_SOCIAL_FEED_TYPES,
   MobileAttributeOrdersResult,
   MobileSocialFeedItem,
 } from '@nadohq/mobile-client';
@@ -171,6 +172,7 @@ void describe(
             subaccountOwner: ctx.walletClientAddress,
             subaccountName: TEST_SUBACCOUNT_NAME,
           },
+          feedTypes: MOBILE_SOCIAL_FEED_TYPES.filter((type) => type !== 'tips'),
           limit: 20,
         })
       ).items;

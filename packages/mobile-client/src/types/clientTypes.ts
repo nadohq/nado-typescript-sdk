@@ -1512,9 +1512,12 @@ export type GetMobileFriendsFeedParams = MobileSocialFeedCategorizedParams & {
   viewAs: Subaccount;
 };
 
-/** Author list request; the target is distinct from the viewing account. */
+/**
+ * Profile feed request for authored content and public Tips sent or received by the target subaccount.
+ * A received Tip's author is its sender, which can differ from the target subaccount.
+ */
 export type GetMobileProfileFeedParams = MobileSocialFeedCategorizedParams & {
-  /** Target author, independent of the viewAs account. */
+  /** Profile subaccount, independent of the viewAs account. */
   subaccount: Subaccount;
 };
 

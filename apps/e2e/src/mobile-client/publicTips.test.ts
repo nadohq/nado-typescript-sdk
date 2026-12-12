@@ -5,6 +5,7 @@ import {
   MobileClient,
   MobileServerFailureError,
   MobileSocialFeedCommentsPage,
+  MobileSocialFeedPage,
   MobileSocialFeedReply,
   MobileSocialFeedTip,
   MobileSocialFeedType,
@@ -108,6 +109,86 @@ void describe(
         assert.ok(item.kind === 'tip');
         assertPublicTip(item);
       }
+    });
+
+    void test('rejects a legacy profile feed session when enabling Tips without a cursor', async () => {
+      const subaccount = subaccountToHex(viewAs);
+      const limit = 1;
+      const legacyResponse = await mobile.axiosInstance.post<unknown>(
+        `${mobile.opts.url}/public_query`,
+        {
+          type: 'profile_feed',
+          subaccount,
+          view_as: subaccount,
+          feed_types: tipOnlyFeedTypes,
+          include_tips: false,
+          limit,
+        },
+      );
+      assert.equal(legacyResponse.status, 200);
+      const legacyPage = asRecord(legacyResponse.data, 'legacy profile feed');
+      assert.equal(legacyPage.status, 'success');
+      const legacySession = asRecord(legacyPage.read_session, 'legacy session');
+      const sessionId = legacySession.session_id;
+      const viewerToken = legacySession.viewer_token;
+      assert.ok(typeof sessionId === 'string' && sessionId.length > 0);
+      assert.ok(typeof viewerToken === 'string' && viewerToken.length > 0);
+
+      await assert.rejects(
+        () =>
+          mobile.getProfileFeed({
+            subaccount: viewAs,
+            viewAs,
+            feedTypes: tipOnlyFeedTypes,
+            limit,
+            sessionId,
+            viewerToken,
+          }),
+        (error: unknown) => {
+          assert.ok(error instanceof MobileServerFailureError);
+          assert.equal(
+            error.errorCode,
+            MOBILE_ERROR_CODES.SOCIAL_FEED_SESSION_MISMATCH,
+          );
+          assert.equal(error.httpStatus, 400);
+          return true;
+        },
+      );
+    });
+
+    void test('reads a public Tip from the profile of a live Tip sender', async (testContext) => {
+      const detail = await getLiveTipDetail(mobile, viewAs, testContext);
+      if (!detail) return;
+
+      let page: MobileSocialFeedPage;
+      try {
+        page = await mobile.getProfileFeed({
+          subaccount: detail.item.sender.subaccount,
+          viewAs,
+          feedTypes: tipOnlyFeedTypes,
+          limit: 50,
+        });
+      } catch (error: unknown) {
+        if (isContentUnavailable(error)) {
+          testContext.skip('The selected Tip sender profile is unreadable.');
+          return;
+        }
+        throw error;
+      }
+
+      let matchingTip: MobileSocialFeedTip | undefined;
+      for (const item of page.items) {
+        assert.ok(
+          item.kind === 'tip',
+          'The Tips-only profile should return only Tips.',
+        );
+        if (item.tipId === detail.item.tipId) matchingTip = item;
+      }
+      if (!matchingTip) {
+        testContext.skip('The selected Tip is absent from the profile page.');
+        return;
+      }
+      assertPublicTip(matchingTip);
     });
 
     void test('requires a fresh session when continuing a legacy feed without Tips', async (testContext) => {
