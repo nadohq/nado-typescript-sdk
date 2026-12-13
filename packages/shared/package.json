@@ -1,6 +1,6 @@
 {
   "name": "@nadohq/shared",
-  "version": "0.92.0",
+  "version": "0.92.1",
   "type": "module",
   "sideEffects": false,
   "description": "Shared utilities, types, and contract helpers for Nado SDK",
@@ -52,5 +52,5 @@
     "bignumber.js": "11.1.1",
     "viem": "2.52.0"
   },
-  "gitHead": "1a1e9b62edb6b6578d8dc00dbf4591c6852a5c78"
+  "gitHead": "c2b0e2f82e997d58209fba247d9701ed2ff33e5f"
 }
