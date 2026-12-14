@@ -17,6 +17,8 @@ interface ValidateExecutionResponseParams {
 const MAX_DEAL_ID_BYTES = 128;
 
 const DIGEST_PATTERN = /^0x[0-9a-f]{64}$/;
+/** A digest as the service reads one: the prefix is exact, the digits are either case. */
+const REQUEST_DIGEST_PATTERN = /^0x[0-9a-fA-F]{64}$/;
 const I32_MIN = -2147483648;
 const I32_MAX = 2147483647;
 
@@ -208,6 +210,7 @@ export function validateOtcExecutionResponse({
     body.deal_id !== dealId ||
     (endpoint === 'status' &&
       (typeof takerDigest !== 'string' ||
+        !REQUEST_DIGEST_PATTERN.test(takerDigest) ||
         body.taker_digest !== takerDigest.toLowerCase()))
   ) {
     throw new OtcResponseError('execution_mismatch', httpStatus);

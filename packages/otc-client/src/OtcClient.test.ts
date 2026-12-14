@@ -103,37 +103,46 @@ let reply: Reply | 'hang' | 'drop';
 beforeEach(() => {
   received = [];
   client = new OtcClient({ url: ORIGIN });
-  client.axiosInstance.defaults.adapter = (config) => {
-    received.push({
-      method: config.method,
-      url: config.url,
-      admission: config.headers.get('x-otc-admission'),
-      body: config.data as string | undefined,
-      timeout: config.timeout,
-      wire: JSON.stringify([
-        config.url,
-        config.params,
-        config.headers,
-        config.data,
-      ]),
-    });
-    if (reply === 'hang') {
-      throw new AxiosError('timeout exceeded', AxiosError.ECONNABORTED, config);
-    }
-    if (reply === 'drop') {
-      throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
-    }
-    return Promise.resolve({
-      status: reply.status,
-      statusText: '',
-      headers: reply.headers ?? {},
-      config,
-      data:
-        typeof reply.body === 'string' || reply.body === undefined
-          ? (reply.body ?? '')
-          : JSON.stringify(reply.body),
-    });
-  };
+  // Installed as the request leaves the client, so the client's own transport choice is
+  // what gets replaced.
+  client.axiosInstance.interceptors.request.use((request) => {
+    request.adapter = (config) => {
+      received.push({
+        method: config.method,
+        url: config.url,
+        admission: config.headers.get('x-otc-admission'),
+        body: config.data as string | undefined,
+        timeout: config.timeout,
+        wire: JSON.stringify([
+          config.url,
+          config.params,
+          config.headers,
+          config.data,
+        ]),
+      });
+      if (reply === 'hang') {
+        throw new AxiosError(
+          'timeout exceeded',
+          AxiosError.ECONNABORTED,
+          config,
+        );
+      }
+      if (reply === 'drop') {
+        throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config);
+      }
+      return Promise.resolve({
+        status: reply.status,
+        statusText: '',
+        headers: reply.headers ?? {},
+        config,
+        data:
+          typeof reply.body === 'string' || reply.body === undefined
+            ? (reply.body ?? '')
+            : JSON.stringify(reply.body),
+      });
+    };
+    return request;
+  });
 });
 
 // A ticket is only ever part of one request.
@@ -698,6 +707,8 @@ describe('getExecutionStatus', () => {
     ['no digest', undefined],
     ['a null digest', null],
     ['a numeric digest', 7],
+    ['a digest with an uppercase prefix', `0X${'AB'.repeat(32)}`],
+    ['a digest without its prefix', 'ab'.repeat(32)],
   ])('matches no record to a read sent with %s', async (_name, takerDigest) => {
     reply = { status: 200, body: SUCCESS };
 
@@ -860,6 +871,21 @@ describe('getAdmission', () => {
     expect({ code: error.code, httpStatus: error.httpStatus }).toEqual({
       code: 'malformed_response',
       httpStatus: 200,
+    });
+    expect(JSON.stringify(error)).not.toContain(TICKET);
+  });
+
+  it.each([
+    ['a ticket', { ticket: TICKET }],
+    ['an expiration', { expires_at_ms: TICKET_EXPIRES_AT_MS }],
+  ])('refuses a rejection that comes with %s', async (_name, issued) => {
+    reply = { status: 403, body: { error: 'verification_failed', ...issued } };
+
+    const error = await responseErrorOf(client.getAdmission({ token: TOKEN }));
+
+    expect({ code: error.code, httpStatus: error.httpStatus }).toEqual({
+      code: 'malformed_response',
+      httpStatus: 403,
     });
     expect(JSON.stringify(error)).not.toContain(TICKET);
   });

@@ -38,10 +38,10 @@ to poll with. Read it with the `dealId` and digest kept from before, after `retr
 authorizes resending a signed order.
 
 A redirect is not followed either, since following one sends the request again: it is refused
-as `malformed_response` (`unexpected_status` from `getAdmission` and `getRfqStatus`). The client
-therefore uses Axios's `http` adapter in Node and its `fetch` adapter in browsers, never XHR,
-which cannot refuse a redirect. A runtime whose `fetch` ignores `redirect: 'manual'` cannot
-either.
+as `malformed_response` (`unexpected_status` from `getAdmission` and `getRfqStatus`). These
+requests therefore use Axios's `http` adapter in Node and its `fetch` adapter in browsers, never
+XHR, which cannot refuse a redirect. A runtime whose `fetch` ignores `redirect: 'manual'` cannot
+refuse one either. The deprecated login methods and `getReady` keep Axios's default transport.
 
 A record (HTTP 200) is returned only when its `deal_id` and, on a status read, its
 `taker_digest` are the ones that request was sent with. `getExecutionStatus` without the

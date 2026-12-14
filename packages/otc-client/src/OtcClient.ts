@@ -87,9 +87,6 @@ export class OtcClient {
   constructor(opts: OtcClientOpts) {
     this.opts = opts;
     this.axiosInstance = axios.create({
-      // Never XHR, which follows a redirect by sending the request again and cannot be told
-      // not to.
-      adapter: ['http', 'fetch'],
       withCredentials: false,
       validateStatus: () => true,
       headers: getNadoClientTypeHeaders(opts.clientType),
@@ -307,6 +304,10 @@ export class OtcClient {
     if (!error || data.error !== error) {
       throw new OtcResponseError('unexpected_status', response.status);
     }
+    // A rejection issues nothing.
+    if (data.ticket !== undefined || data.expires_at_ms !== undefined) {
+      throw new OtcResponseError('malformed_response', response.status);
+    }
     const retryAfter: unknown = response.headers['retry-after'];
     const retryAfterMs =
       typeof retryAfter === 'string' && /^\d+$/.test(retryAfter)
@@ -445,6 +446,9 @@ export class OtcClient {
     try {
       return await this.axiosInstance.request<unknown>({
         ...config,
+        // Never XHR, which follows a redirect by sending the request again and cannot be
+        // told not to.
+        adapter: ['http', 'fetch'],
         maxRedirects: 0,
       });
     } catch (error) {

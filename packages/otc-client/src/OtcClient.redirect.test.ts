@@ -1,5 +1,12 @@
 /// <reference types="node" />
-import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
 import { createServer, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { OtcClient } from './OtcClient';
@@ -83,7 +90,10 @@ describe.each(['http', 'fetch'])(
 
     beforeEach(() => {
       client = new OtcClient({ url: origin });
-      client.axiosInstance.defaults.adapter = adapter;
+      client.axiosInstance.interceptors.request.use((request) => {
+        request.adapter = adapter;
+        return request;
+      });
     });
 
     it.each([307, 308])(
@@ -116,8 +126,50 @@ describe.each(['http', 'fetch'])(
   },
 );
 
-it('uses a transport that can refuse a redirect', () => {
-  expect(new OtcClient({ url: origin }).axiosInstance.defaults.adapter).toEqual(
-    ['http', 'fetch'],
-  );
+describe('a redirect where XHR exists', () => {
+  const globals = globalThis as { XMLHttpRequest?: unknown };
+  let xhrRequests: number;
+  let client: OtcClient;
+
+  // Axios prefers XHR wherever the runtime has one when it loads, and XHR follows a redirect
+  // by itself. So the client is loaded again, into a runtime that has one.
+  beforeEach(async () => {
+    xhrRequests = 0;
+    globals.XMLHttpRequest = class {
+      constructor() {
+        xhrRequests += 1;
+        throw new Error('XHR is not a transport for this client');
+      }
+    };
+    jest.resetModules();
+    const reloaded = await import('./OtcClient');
+    client = new reloaded.OtcClient({ url: origin });
+  });
+
+  afterEach(() => {
+    delete globals.XMLHttpRequest;
+    jest.resetModules();
+  });
+
+  it('sends the order once, and not over XHR', async () => {
+    redirectStatus = 307;
+
+    await expect(
+      client.execute({ dealId: 'deal-1', taker: TAKER }),
+    ).rejects.toMatchObject({ code: 'malformed_response', httpStatus: 307 });
+
+    expect(posts).toEqual(['POST /v1/executor']);
+    expect(xhrRequests).toBe(0);
+  });
+
+  it('sends the verification token once, and not over XHR', async () => {
+    redirectStatus = 307;
+
+    await expect(
+      client.getAdmission({ token: 'turnstile-token' }),
+    ).rejects.toMatchObject({ code: 'unexpected_status', httpStatus: 307 });
+
+    expect(posts).toEqual(['POST /v1/admission']);
+    expect(xhrRequests).toBe(0);
+  });
 });
