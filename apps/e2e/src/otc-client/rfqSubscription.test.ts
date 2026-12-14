@@ -5,14 +5,10 @@ import {
 } from '@nadohq/otc-client';
 import { addDecimals } from '@nadohq/shared';
 import assert from 'node:assert/strict';
-import { after, before, describe, test } from 'node:test';
-import {
-  assertArray,
-  assertNonEmptyString,
-  assertNonNegativeInteger,
-} from '../utils/assertions';
+import { before, describe, test } from 'node:test';
+import { assertArray, assertNonEmptyString } from '../utils/assertions';
 import { debugPrint } from '../utils/debugPrint';
-import { openRfqSocket, RfqSocket } from '../utils/rfqSocket';
+import { openAuthenticatingRfqSocket, openRfqSocket } from '../utils/rfqSocket';
 import { createTestContext } from '../utils/runWithContext';
 import {
   TEST_OTC_PRICER_ID,
@@ -26,10 +22,9 @@ void describe(
   { timeout: TEST_TIMEOUTS.DEFAULT },
   () => {
     let ctx: RunContext;
-    let socket: RfqSocket;
     let stream: OtcQuoteStream;
 
-    before(async () => {
+    before(() => {
       ctx = createTestContext();
       stream = {
         type: 'quote',
@@ -39,78 +34,94 @@ void describe(
         size: addDecimals(-1).toFixed(),
         sizeUnit: 'base',
       };
-
-      socket = await openRfqSocket(ctx.endpoints.otcRfqWs);
     });
 
-    after(() => {
-      socket?.close();
-    });
+    void test('refuses an owner subscribe on an unauthenticated socket', async () => {
+      const socket = await openRfqSocket(ctx.endpoints.otcRfqWs);
+      try {
+        socket.send(
+          buildOtcRfqSubscriptionMessage('subscribe', {
+            id: 1,
+            streams: [stream],
+          }),
+        );
 
-    void test('acks a subscribe and streams a quote batch', async () => {
-      socket.send(
-        buildOtcRfqSubscriptionMessage('subscribe', {
+        const ack = await socket.ack(1);
+        debugPrint('RFQ unauthenticated subscribe ack', ack);
+        assert.deepEqual(ack, {
           id: 1,
-          streams: [stream],
-        }),
-      );
-
-      const ack = await socket.ack(1);
-      debugPrint('RFQ subscribe ack', ack);
-      assert.equal(ack.result, null);
-
-      // A route with no live pricer rejects the subscribe with a string error and sends no quotes
-      if (ack.error !== undefined) {
-        assertNonEmptyString(ack.error, 'ack.error');
-        return;
-      }
-
-      const batch = await socket.next(
-        (m): m is OtcServerQuoteBatch =>
-          'type' in m && m.type === 'quote_batch',
-      );
-      debugPrint('RFQ quote batch', batch);
-
-      assertNonEmptyString(batch.time, 'batch.time');
-      assertArray(batch.quotes, 'batch.quotes');
-      for (const quote of batch.quotes) {
-        assert.equal(quote.type, 'quote');
-        assert.equal(quote.product_id, stream.productId);
-        // The server echoes the wallet lowercased
-        assert.equal(quote.wallet.toLowerCase(), stream.wallet.toLowerCase());
-        assert.equal(quote.size, stream.size);
-        assert.equal(quote.size_unit, stream.sizeUnit);
-        assertNonEmptyString(quote.pricer_id, 'quote.pricer_id');
-        assertNonEmptyString(quote.status, 'quote.status');
-        if (quote.status === 'available') {
-          assertNonEmptyString(quote.price_x18, 'quote.price_x18');
-          assertNonEmptyString(quote.valid_until_ms, 'quote.valid_until_ms');
-          assertNonEmptyString(quote.base_size, 'quote.base_size');
-        }
+          result: null,
+          error: 'auth_required',
+        });
+      } finally {
+        socket.close();
       }
     });
 
-    void test('acks an unsubscribe with the same stream', async () => {
-      socket.send(
-        buildOtcRfqSubscriptionMessage('unsubscribe', {
-          id: 2,
-          streams: [stream],
-        }),
-      );
+    void test('subscribes, streams matching quotes and unsubscribes when authenticated', async () => {
+      const { socket } = await openAuthenticatingRfqSocket(ctx, 1);
+      try {
+        assert.equal((await socket.ack(1)).error, undefined);
+        socket.send(
+          buildOtcRfqSubscriptionMessage('subscribe', {
+            id: 2,
+            streams: [stream],
+          }),
+        );
+        assert.deepEqual(await socket.ack(2), { id: 2, result: null });
 
-      const ack = await socket.ack(2);
-      debugPrint('RFQ unsubscribe ack', ack);
-      assert.equal(ack.result, null);
-      assertNonNegativeInteger(ack.id, 'ack.id');
+        const batch = await socket.next(
+          (m): m is OtcServerQuoteBatch =>
+            'type' in m && m.type === 'quote_batch',
+        );
+        debugPrint('RFQ quote batch', batch);
+
+        assertNonEmptyString(batch.time, 'batch.time');
+        assertArray(batch.quotes, 'batch.quotes');
+        assert.ok(batch.quotes.length > 0, 'batch has no quotes');
+        for (const quote of batch.quotes) {
+          assert.equal(quote.type, 'quote');
+          assert.equal(quote.product_id, stream.productId);
+          // The server echoes the wallet lowercased
+          assert.equal(quote.wallet.toLowerCase(), stream.wallet.toLowerCase());
+          assert.equal(quote.size, stream.size);
+          assert.equal(quote.size_unit, stream.sizeUnit);
+          assertNonEmptyString(quote.pricer_id, 'quote.pricer_id');
+          assertNonEmptyString(quote.status, 'quote.status');
+          if (quote.status === 'available') {
+            assertNonEmptyString(quote.price_x18, 'quote.price_x18');
+            assertNonEmptyString(quote.valid_until_ms, 'quote.valid_until_ms');
+            assertNonEmptyString(quote.base_size, 'quote.base_size');
+          }
+        }
+
+        socket.send(
+          buildOtcRfqSubscriptionMessage('unsubscribe', {
+            id: 3,
+            streams: [stream],
+          }),
+        );
+        assert.deepEqual(await socket.ack(3), { id: 3, result: null });
+      } finally {
+        socket.close();
+      }
     });
 
     void test('rejects an unknown method as an invalid request', async () => {
-      socket.send({ method: 'ping', id: 3 });
+      const socket = await openRfqSocket(ctx.endpoints.otcRfqWs);
+      try {
+        socket.send({ method: 'ping', id: 1 });
 
-      const ack = await socket.ack(3);
-      debugPrint('RFQ bad method ack', ack);
-      assert.equal(ack.result, null);
-      assert.equal(ack.error, 'invalid_request');
+        const ack = await socket.ack(1);
+        debugPrint('RFQ bad method ack', ack);
+        assert.deepEqual(ack, {
+          id: 1,
+          result: null,
+          error: 'invalid_request',
+        });
+      } finally {
+        socket.close();
+      }
     });
   },
 );

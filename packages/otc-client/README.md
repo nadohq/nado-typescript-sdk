@@ -93,6 +93,7 @@ signature only lets that one socket read the owner's quotes. It cannot place or 
   expects to sign. There is no default and no fallback: an unnamed signer, or a removed or
   replaced linked signer, throws `OtcQuoteAuthError` (`invalid_signer`, `signer_unavailable`,
   `signer_mismatch`) instead of prompting the wallet.
+- `id` must be a non-negative safe integer, or `invalid_request_id` is thrown before signing.
 - The owner must be a real address. The zero address and the public wallet throw
   `invalid_sender`.
 - The challenge is checked before signing: exactly `type`, a 32-byte hex `nonce` and a numeric
@@ -101,13 +102,16 @@ signature only lets that one socket read the owner's quotes. It cannot place or 
 - The signature must be 65 bytes with a recovery value of 0, 1, 27 or 28. A contract wallet's
   wrapped signature throws `invalid_signature`.
 - Authenticate once per socket, within 120 seconds of opening it and before any `subscribe`. A
-  rejection has `result: null` and an `error` such as `auth_invalid`, `auth_unavailable` or
-  `already_authenticated`, after which the service closes the socket. The service closes with
-  policy code 1008 and reason `auth_expired` or `auth_revoked` when the authentication ends.
+  rejection has `result: null` and an `error`. After a failed first proof (`auth_invalid`,
+  `auth_unavailable`) the service closes the socket. A repeated `authenticate` on an
+  authenticated socket gets `already_authenticated`; the socket stays open with its identity and
+  subscriptions unchanged.
+- The service closes with policy code 1008 and reason `auth_expired` or `auth_revoked` when the
+  authentication ends.
 - A reconnect gets a new challenge. A signature is never valid on another socket.
 
-To sign elsewhere, use `validateOtcAuthChallenge`, `validateOtcQuoteAuthSender`,
-`getOtcQuoteAuthTypedData` and `buildOtcQuoteAuthMessage`.
+To sign elsewhere, use `validateOtcAuthChallenge`, `validateOtcQuoteAuthRequestId`,
+`validateOtcQuoteAuthSender`, `getOtcQuoteAuthTypedData` and `buildOtcQuoteAuthMessage`.
 
 `buildOtcRfqWsUrl` takes a URL without a query or fragment and an optional `builderId` in the
 `u16` range; anything else throws `invalid_ws_url` or `invalid_builder_id`.

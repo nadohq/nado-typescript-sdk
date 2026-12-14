@@ -207,6 +207,23 @@ describe('OtcClient.signQuoteAuth', () => {
     expect(linkedSign).not.toHaveBeenCalled();
   });
 
+  it.each([-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1, '1'])(
+    'refuses request ID %p before signing',
+    async (id) => {
+      jest.spyOn(Date, 'now').mockReturnValue(OPENED_AT_MS);
+      const sign = jest.spyOn(fixtureSigner, 'signTypedData');
+      const client = new OtcClient({
+        url: 'https://otc.invalid',
+        linkedSignerWalletClient: fixtureSigner,
+      });
+
+      await expect(
+        client.signQuoteAuth(signParams({ id: id as number })),
+      ).rejects.toMatchObject({ code: 'invalid_request_id' });
+      expect(sign).not.toHaveBeenCalled();
+    },
+  );
+
   it('refuses a malformed expected signer address', async () => {
     jest.spyOn(Date, 'now').mockReturnValue(OPENED_AT_MS);
     const sign = jest.spyOn(fixtureSigner, 'signTypedData');
@@ -400,6 +417,16 @@ describe('buildOtcQuoteAuthMessage refusals', () => {
       'a string expiration',
       { expiration: '1800003600000' },
       'invalid_challenge',
+    ],
+    ['a negative expiration', { expiration: -1 }, 'invalid_challenge'],
+    ['a fractional expiration', { expiration: 1.5 }, 'invalid_challenge'],
+    ['a negative ID', { id: -1 }, 'invalid_request_id'],
+    ['a fractional ID', { id: 1.5 }, 'invalid_request_id'],
+    ['a NaN ID', { id: Number.NaN }, 'invalid_request_id'],
+    [
+      'an ID past the safe integers',
+      { id: Number.MAX_SAFE_INTEGER + 1 },
+      'invalid_request_id',
     ],
   ] as const)('rejects %s', (_name, override, code) => {
     expectAuthError(

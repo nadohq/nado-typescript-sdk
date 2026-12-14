@@ -33,7 +33,8 @@ export const OTC_QUOTE_AUTH_TYPES = {
 /**
  * Why a quote authentication was refused.
  *
- * - `invalid_challenge`: the challenge is not exactly a type, a 32-byte nonce and a safe-integer expiration.
+ * - `invalid_request_id`: the request ID is not a non-negative safe integer.
+ * - `invalid_challenge`: the challenge is not exactly a type, a 32-byte nonce and a non-negative safe-integer expiration.
  * - `challenge_expiration_out_of_range`: the expiration is not the service's one-hour lifetime.
  * - `invalid_signer`: the signer selector is neither `'linkedSigner'` nor `'wallet'`.
  * - `signer_unavailable`: the requested signer is not set on the client.
@@ -44,6 +45,7 @@ export const OTC_QUOTE_AUTH_TYPES = {
  * - `invalid_builder_id`: the builder ID is not an integer `u16`.
  */
 export type OtcQuoteAuthErrorCode =
+  | 'invalid_request_id'
   | 'invalid_challenge'
   | 'challenge_expiration_out_of_range'
   | 'invalid_signer'
@@ -75,6 +77,25 @@ const PLACEHOLDER_OWNERS = [
 
 function isBytes32Hex(value: unknown): value is Hex {
   return typeof value === 'string' && BYTES32_HEX.test(value);
+}
+
+// The service reads request IDs and expirations as u64; JSON numbers are exact only while safe
+function isSafeUint(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+/**
+ * Checks the request ID of an `authenticate` message, before anything is signed.
+ *
+ * @param id The request ID, untrusted
+ * @returns The ID, typed
+ * @throws {OtcQuoteAuthError} `invalid_request_id` unless it is a non-negative safe integer
+ */
+export function validateOtcQuoteAuthRequestId(id: unknown): number {
+  if (!isSafeUint(id)) {
+    throw new OtcQuoteAuthError('invalid_request_id');
+  }
+  return id;
 }
 
 /**
@@ -153,17 +174,17 @@ export function validateOtcAuthChallenge(
     Object.keys(challenge).length !== 3 ||
     type !== 'auth_challenge' ||
     !isBytes32Hex(nonce) ||
-    !Number.isSafeInteger(expiration)
+    !isSafeUint(expiration)
   ) {
     throw new OtcQuoteAuthError('invalid_challenge');
   }
-  const lifetimeMs = (expiration as number) - nowMs;
+  const lifetimeMs = expiration - nowMs;
   if (
     Math.abs(lifetimeMs - OTC_QUOTE_AUTH_TTL_MS) > OTC_QUOTE_AUTH_CLOCK_SKEW_MS
   ) {
     throw new OtcQuoteAuthError('challenge_expiration_out_of_range');
   }
-  return { type, nonce, expiration: expiration as number };
+  return { type, nonce, expiration };
 }
 
 /**
@@ -172,13 +193,14 @@ export function validateOtcAuthChallenge(
  *
  * @param params Request ID, the signed fields, and the 65-byte signature
  * @returns The message to serialize and send
- * @throws {OtcQuoteAuthError} `invalid_sender`, `invalid_challenge` or `invalid_signature` when a field is not what the service accepts
+ * @throws {OtcQuoteAuthError} `invalid_request_id`, `invalid_sender`, `invalid_challenge` or `invalid_signature` when a field is not what the service accepts
  */
 export function buildOtcQuoteAuthMessage(
   params: OtcQuoteAuthMessageParams,
 ): OtcServerRfqAuthenticateRequest {
+  const id = validateOtcQuoteAuthRequestId(params.id);
   const sender = validateOtcQuoteAuthSender(params.sender);
-  if (!isBytes32Hex(params.nonce) || !Number.isSafeInteger(params.expiration)) {
+  if (!isBytes32Hex(params.nonce) || !isSafeUint(params.expiration)) {
     throw new OtcQuoteAuthError('invalid_challenge');
   }
   if (
@@ -189,7 +211,7 @@ export function buildOtcQuoteAuthMessage(
   }
   return {
     method: 'authenticate',
-    id: params.id,
+    id,
     tx: {
       sender,
       nonce: params.nonce,

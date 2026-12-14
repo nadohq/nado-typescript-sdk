@@ -11,6 +11,7 @@ import {
   getOtcQuoteAuthTypedData,
   OtcQuoteAuthError,
   validateOtcAuthChallenge,
+  validateOtcQuoteAuthRequestId,
   validateOtcQuoteAuthSender,
 } from './quoteAuth';
 import { buildOtcSiweMessage } from './siweMessage';
@@ -87,11 +88,12 @@ export class OtcClient {
    * The caller names the signer and the address it expects. An unnamed or missing signer is an
    * error, never a fallback to the wallet, so this cannot raise an unexpected wallet prompt.
    *
-   * @throws {OtcQuoteAuthError} Before signing, when the signer, the owner or the challenge is not as expected; after it, when the signer returned a signature the service does not accept
+   * @throws {OtcQuoteAuthError} Before signing, when the request ID, the signer, the owner or the challenge is not as expected; after it, when the signer returned a signature the service does not accept
    */
   async signQuoteAuth(
     params: OtcSignQuoteAuthParams,
   ): Promise<OtcServerRfqAuthenticateRequest> {
+    const id = validateOtcQuoteAuthRequestId(params.id);
     if (params.signer !== 'linkedSigner' && params.signer !== 'wallet') {
       throw new OtcQuoteAuthError('invalid_signer');
     }
@@ -130,7 +132,7 @@ export class OtcClient {
       }),
     );
     return buildOtcQuoteAuthMessage({
-      id: params.id,
+      id,
       sender,
       nonce,
       expiration,
