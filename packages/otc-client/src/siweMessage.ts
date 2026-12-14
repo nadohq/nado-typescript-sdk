@@ -9,6 +9,8 @@ export const OTC_SIWE_STATEMENT =
 /**
  * Builds the exact ERC-4361 text the OTC service verifies for private quote login. Sign it
  * with `personal_sign` and send it unchanged to `verifyAuth`.
+ *
+ * @deprecated Use `OtcClient.signQuoteAuth` on a socket opened with `auth=typed`.
  */
 export function buildOtcSiweMessage({
   domain,

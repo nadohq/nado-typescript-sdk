@@ -163,6 +163,10 @@
       },
       "devDependencies": {
         "@jest/globals": "30.4.1",
+        "viem": "2.52.0",
+      },
+      "peerDependencies": {
+        "viem": "2.52.0",
       },
     },
     "packages/shared": {

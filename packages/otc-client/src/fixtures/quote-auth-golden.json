@@ -1,0 +1,33 @@
+{
+  "domain": {
+    "name": "Nado OTC",
+    "version": "0.0.1",
+    "chainId": 763373,
+    "verifyingContract": "0x0000000000000000000000000000000000000000"
+  },
+  "primaryType": "OtcQuoteAuth",
+  "types": {
+    "OtcQuoteAuth": [
+      {
+        "name": "sender",
+        "type": "bytes32"
+      },
+      {
+        "name": "nonce",
+        "type": "bytes32"
+      },
+      {
+        "name": "expiration",
+        "type": "uint64"
+      }
+    ]
+  },
+  "message": {
+    "sender": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb9226664656661756c740000000000",
+    "nonce": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "expiration": 1800003600000
+  },
+  "digest": "0x0ccf19d9c52a6100710866aa60c67ad30abd63c095954ae617f5bbafd66ac81c",
+  "signature": "0xeaf1da20dd4b861e41c41265532386bd5a5de1cec4b52de4e58b31207876070e290f154cf269ea0feae489c198ff4898b8ecf600ab5dd0b05871115038cd32fc1b",
+  "signer": "0x7555cf8d1091bc69b250f7dbd1a9e43f13a300df"
+}

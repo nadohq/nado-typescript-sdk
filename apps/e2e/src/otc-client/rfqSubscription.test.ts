@@ -119,7 +119,8 @@ void describe(
       }
 
       const batch = await nextMessageOfKind(
-        (m): m is OtcServerQuoteBatch => !isAck(m) && m.type === 'quote_batch',
+        (m): m is OtcServerQuoteBatch =>
+          'type' in m && m.type === 'quote_batch',
       );
       debugPrint('RFQ quote batch', batch);
 

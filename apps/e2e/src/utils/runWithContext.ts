@@ -90,9 +90,10 @@ export function createTestContext(): RunContext {
     nuanze: new NuanzeClient({
       url: endpoints.nuanze,
     }),
-    // OTC takes an already-signed order, so it needs no wallet client
+    // OTC takes an already-signed order; the wallet client only signs quote authentication
     otc: new OtcClient({
       url: endpoints.otc,
+      walletClient,
     }),
   };
 }

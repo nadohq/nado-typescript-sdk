@@ -5,6 +5,12 @@ import {
   WalletNotProvidedError,
 } from '@nadohq/shared';
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
+import {
+  buildOtcQuoteAuthMessage,
+  getOtcQuoteAuthTypedData,
+  OtcQuoteAuthError,
+  validateOtcAuthChallenge,
+} from './quoteAuth';
 import { buildOtcSiweMessage } from './siweMessage';
 import {
   OtcExecuteParams,
@@ -13,12 +19,14 @@ import {
   OtcGetReadyParams,
   OtcLoginParams,
   OtcReadyResult,
+  OtcSignQuoteAuthParams,
   OtcVerifyAuthParams,
 } from './types/clientTypes';
 import {
   OtcServerAuthNonce,
   OtcServerAuthSession,
   OtcServerExecutionResponse,
+  OtcServerRfqAuthenticateRequest,
 } from './types/serverTypes';
 
 export interface OtcClientOpts {
@@ -26,9 +34,9 @@ export interface OtcClientOpts {
    * OTC service origin, without a path, e.g. {@link OTC_CLIENT_ENDPOINTS}.
    */
   url: string;
-  // Wallet client for the private quote login signature
+  // Wallet client for private quote signatures
   walletClient?: WalletClientWithAccount;
-  // Linked signer registered through the engine, if provided, the login uses this signer
+  // Linked signer registered through the engine, for private quote signatures
   linkedSignerWalletClient?: WalletClientWithAccount;
   // If provided, identifies the calling client, sent as a header with every request
   clientType?: string;
@@ -37,8 +45,8 @@ export interface OtcClientOpts {
 /**
  * Client for the public OTC service.
  *
- * {@link OtcClient.login} signs the private quote login with the linked signer, or the wallet
- * when there is none. {@link OtcClient.execute} does not sign. The caller supplies an
+ * {@link OtcClient.signQuoteAuth} signs a quote socket's challenge with the signer the caller
+ * names. {@link OtcClient.execute} does not sign. The caller supplies an
  * already-signed taker order. A quote is not required. {@link OtcClient.getExecutionStatus} only reads a deal; it does not
  * start or resume one.
  *
@@ -59,7 +67,7 @@ export class OtcClient {
   }
 
   /**
-   * Sets the linked signer for the private quote login
+   * Sets the linked signer for private quote signatures
    *
    * @param linkedSignerWalletClient The linkedSigner to use for all signatures. Set to null to revert to the chain signer
    */
@@ -70,10 +78,64 @@ export class OtcClient {
   }
 
   /**
+   * Signs a typed quote socket's `auth_challenge` and returns the `authenticate` message to
+   * send on that same socket. The signature only lets that socket read the subaccount owner's
+   * quotes; it cannot place or authorize trades.
+   *
+   * The caller names the signer and the address it expects. A missing linked signer is an
+   * error, never a fallback to the wallet, so this cannot raise an unexpected wallet prompt.
+   *
+   * @throws {OtcQuoteAuthError} Before signing, when the signer or the challenge is not as expected
+   */
+  async signQuoteAuth(
+    params: OtcSignQuoteAuthParams,
+  ): Promise<OtcServerRfqAuthenticateRequest> {
+    const signer =
+      params.signer === 'linkedSigner'
+        ? this.opts.linkedSignerWalletClient
+        : this.opts.walletClient;
+    if (!signer) {
+      throw new OtcQuoteAuthError('signer_unavailable');
+    }
+    if (
+      signer.account.address.toLowerCase() !==
+      params.signerAddress.toLowerCase()
+    ) {
+      throw new OtcQuoteAuthError('signer_mismatch');
+    }
+    const { nonce, expiration } = validateOtcAuthChallenge(
+      params.challenge,
+      Date.now(),
+    );
+    const sender = subaccountToHex({
+      subaccountOwner: params.subaccountOwner,
+      subaccountName: params.subaccountName,
+    });
+    const signature = await signer.signTypedData(
+      getOtcQuoteAuthTypedData({
+        chainId: params.chainId,
+        sender,
+        nonce,
+        expiration,
+      }),
+    );
+    return buildOtcQuoteAuthMessage({
+      id: params.id,
+      sender,
+      nonce,
+      expiration,
+      signature,
+    });
+  }
+
+  /**
    * Logs the wallet's subaccount in for private quotes: fetches a nonce, signs the SIWE text
    * with the linked signer (or the wallet) and verifies it. On success the browser holds the
    * session cookie; open a new quote socket afterwards, since a socket keeps the session it
    * had at its handshake. Throws on a non-200; the message carries the service's `error` code.
+   *
+   * @deprecated Cookie sessions do not survive browsers that block cross-site cookies. Open the
+   * socket with `auth=typed` and use {@link OtcClient.signQuoteAuth}.
    */
   async login(params: OtcLoginParams): Promise<OtcServerAuthSession> {
     const { walletClient, linkedSignerWalletClient } = this.opts;
@@ -103,6 +165,8 @@ export class OtcClient {
    * First step of {@link OtcClient.login}, for signing outside the client. Build the message
    * with `buildOtcSiweMessage`, sign it, and pass it to {@link OtcClient.verifyAuth} within
    * 60s. Throws on a non-200.
+   *
+   * @deprecated Use {@link OtcClient.signQuoteAuth}.
    */
   async getAuthNonce(
     params: OtcGetAuthNonceParams,
@@ -113,6 +177,8 @@ export class OtcClient {
   /**
    * Last step of {@link OtcClient.login}, for signing outside the client. Throws on a non-200;
    * the message carries the service's `error` code.
+   *
+   * @deprecated Use {@link OtcClient.signQuoteAuth}.
    */
   async verifyAuth(params: OtcVerifyAuthParams): Promise<OtcServerAuthSession> {
     return this.postAuth('/v1/auth/verify', {

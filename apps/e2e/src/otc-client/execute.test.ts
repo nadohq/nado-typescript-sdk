@@ -117,6 +117,9 @@ void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
           }
           return;
         }
+        if (message.type !== 'quote_batch') {
+          return;
+        }
         const quote = message.quotes.find((q) => q.status === 'available');
         if (quote) {
           finish(quote);

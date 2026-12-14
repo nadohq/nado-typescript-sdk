@@ -1,4 +1,5 @@
 import { EngineServerPlaceOrderParams } from '@nadohq/engine-client';
+import { Hex } from 'viem';
 import { OtcQuoteSizeUnit } from './serverTypes';
 
 /**
@@ -89,4 +90,58 @@ export interface OtcQuoteStream {
 export interface OtcRfqSubscriptionParams {
   id: number;
   streams: OtcQuoteStream[];
+}
+
+/**
+ * Authentication mode of an RFQ socket. `typed` reads owner quotes after an in-band signature;
+ * `public` reads public quotes only.
+ */
+export type OtcQuoteAuthMode = 'typed' | 'public';
+
+export interface OtcRfqWsUrlParams {
+  /** The RFQ socket URL, without a query. */
+  url: string;
+  authMode: OtcQuoteAuthMode;
+  /** The builder's `u16` ID. Omitted or `0` means no builder. */
+  builderId?: number;
+}
+
+/**
+ * Which of the client's wallet clients signs a quote authentication. There is no fallback
+ * from one to the other.
+ */
+export type OtcQuoteAuthSigner = 'linkedSigner' | 'wallet';
+
+export interface OtcQuoteAuthTypedDataParams {
+  /** Chain ID of the OTC service's environment. */
+  chainId: number;
+  /** The full 32-byte subaccount the quotes are read for. */
+  sender: Hex;
+  /** `nonce` from the socket's `auth_challenge`. */
+  nonce: Hex;
+  /** `expiration` from the socket's `auth_challenge`, Unix milliseconds. */
+  expiration: number;
+}
+
+export interface OtcQuoteAuthMessageParams extends Omit<
+  OtcQuoteAuthTypedDataParams,
+  'chainId'
+> {
+  id: number;
+  /** 65-byte EIP-712 signature of the typed data. */
+  signature: Hex;
+}
+
+export interface OtcSignQuoteAuthParams {
+  /** Request ID of the `authenticate` message. Its ack carries the same ID. */
+  id: number;
+  /** The `auth_challenge` frame received on the socket being authenticated. */
+  challenge: unknown;
+  /** Chain ID of the OTC service's environment. */
+  chainId: number;
+  subaccountOwner: string;
+  subaccountName: string;
+  signer: OtcQuoteAuthSigner;
+  /** The address expected to sign. Signing is refused when the chosen signer differs. */
+  signerAddress: string;
 }

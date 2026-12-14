@@ -1,3 +1,5 @@
+import { Hex } from 'viem';
+
 export type OtcQuoteSizeUnit = 'base' | 'quote';
 
 export interface OtcServerAuthNonce {
@@ -83,6 +85,35 @@ export type OtcServerRfqSubscriptionRequest =
   | OtcServerRfqSubscribeStreamsRequest
   | OtcServerRfqUnsubscribeStreamsRequest;
 
+/**
+ * First frame on a socket opened with `auth=typed`. It does not grant anything by itself.
+ */
+export interface OtcServerAuthChallenge {
+  type: 'auth_challenge';
+  /** 32 random bytes, valid on this socket only. */
+  nonce: Hex;
+  /** Unix milliseconds, one hour after the service opened the socket. */
+  expiration: number;
+}
+
+export interface OtcServerRfqAuthenticateRequest {
+  method: 'authenticate';
+  id: number;
+  /** The signed `OtcQuoteAuth` fields. */
+  tx: {
+    /** The full 32-byte subaccount. */
+    sender: string;
+    nonce: string;
+    expiration: number;
+  };
+  /** 65-byte EIP-712 signature by the owner or the sender's linked signer. */
+  signature: string;
+}
+
+export type OtcServerRfqRequest =
+  | OtcServerRfqSubscriptionRequest
+  | OtcServerRfqAuthenticateRequest;
+
 /** One quote inside a `quote_batch`. `available` includes price fields; `unavailable` omits them. */
 export interface OtcServerQuote {
   product_id: number;
@@ -110,4 +141,23 @@ export interface OtcServerRfqAck {
   error?: string;
 }
 
-export type OtcServerRfqMessage = OtcServerRfqAck | OtcServerQuoteBatch;
+/** The identity a socket is bound to after `authenticate`. Subscriptions are scoped to `owner`. */
+export interface OtcServerQuoteAuthIdentity {
+  owner: string;
+  sender: string;
+  signer: string;
+  expires_at_ms: number;
+}
+
+/** Success ack of `authenticate`. A rejection is an {@link OtcServerRfqAck} with `error`. */
+export interface OtcServerRfqAuthenticateAck {
+  result: OtcServerQuoteAuthIdentity;
+  id: number;
+  error?: undefined;
+}
+
+export type OtcServerRfqMessage =
+  | OtcServerRfqAck
+  | OtcServerRfqAuthenticateAck
+  | OtcServerAuthChallenge
+  | OtcServerQuoteBatch;

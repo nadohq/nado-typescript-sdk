@@ -1,7 +1,8 @@
 # `@nadohq/otc-client`
 
 HTTP client for the Nado OTC service. Submits an already-signed fill-or-kill taker order,
-reads that execution back, and builds quote subscriptions. No bearer token and no wallet client.
+reads that execution back, and builds quote subscriptions and quote authentication. No bearer
+token; a wallet client is only needed to read private quotes.
 
 The caller opens the quote WebSocket. A quote can prefill a form; `execute` does not
 require one.
@@ -37,29 +38,78 @@ It is also available on a `NadoClient` context.
 const result = await nadoClient.context.otcClient.execute({ dealId, taker });
 ```
 
-## Private quote login
+## Private quotes
 
-Quotes keyed by an owner address need a session while `owner_auth_enabled` is on. Quotes keyed by
-the public wallet `0xfffffffffffffffffffffffffffffffffffffffe` never do. The session is an HttpOnly
-cookie the browser keeps; open a new quote socket after logging in, since a socket keeps whatever
-session it had at its handshake.
+Quotes keyed by an owner address need an authenticated socket while `owner_auth_enabled` is on.
+Quotes keyed by the public wallet `0xfffffffffffffffffffffffffffffffffffffffe` never do.
 
-`login` signs in the wallet client's owner for a subaccount, with the linked signer or the
-wallet itself, like the other clients. Throws on a non-200.
+Open the socket with an explicit mode. `auth=typed` sockets receive one `auth_challenge` frame
+as soon as they open; `auth=public` sockets read public quotes only. Neither mode uses cookies.
 
 ```ts
-const session = await otcClient.login({
-  domain: 'testnet.nado.xyz',
-  uri: 'https://testnet.nado.xyz',
-  chainId: 763373,
-  subaccountName: 'default',
-});
+import {
+  buildOtcRfqSubscriptionMessage,
+  buildOtcRfqWsUrl,
+  OTC_RFQ_WS_CLIENT_ENDPOINTS,
+  OtcServerRfqMessage,
+} from '@nadohq/otc-client';
+
+const ws = new WebSocket(
+  buildOtcRfqWsUrl({
+    url: OTC_RFQ_WS_CLIENT_ENDPOINTS.inkMainnet,
+    authMode: 'typed',
+  }),
+);
+
+// Attach before the socket opens: the challenge is sent once and never repeated
+ws.onmessage = async (event) => {
+  const message = JSON.parse(String(event.data)) as OtcServerRfqMessage;
+  if ('type' in message && message.type === 'auth_challenge') {
+    const authenticate = await otcClient.signQuoteAuth({
+      id: 1,
+      challenge: message,
+      chainId: 57073,
+      subaccountOwner,
+      subaccountName: 'default',
+      signer: 'linkedSigner',
+      signerAddress: linkedSignerAddress,
+    });
+    ws.send(JSON.stringify(authenticate));
+    return;
+  }
+  if ('result' in message && message.id === 1 && message.result) {
+    // message.result: { owner, sender, signer, expires_at_ms }. Subscribe now.
+    ws.send(JSON.stringify(buildOtcRfqSubscriptionMessage('subscribe', { id: 2, streams })));
+  }
+};
 ```
 
-To sign elsewhere, `getAuthNonce`, `buildOtcSiweMessage` and `verifyAuth` are the three steps.
+`signQuoteAuth` signs the EIP-712 message
+`OtcQuoteAuth(bytes32 sender,bytes32 nonce,uint64 expiration)` under the domain
+`{ name: 'Nado OTC', version: '0.0.1', chainId, verifyingContract: zeroAddress }`. The
+signature only lets that one socket read the owner's quotes. It cannot place or authorize trades.
 
-The login routes only admit approved web origins, so they can be called from a browser page
-on one of those origins.
+- `signer` is `'linkedSigner'` or `'wallet'`, and `signerAddress` is the address the caller
+  expects to sign. There is no fallback: a removed or replaced linked signer throws
+  `OtcQuoteAuthError` (`signer_unavailable`, `signer_mismatch`) instead of prompting the wallet.
+- The challenge is checked before signing: a 32-byte hex nonce and a numeric expiration one hour
+  after the socket opened, within 120 seconds of clock difference. Anything else throws
+  `OtcQuoteAuthError` (`invalid_challenge`, `challenge_expiration_out_of_range`).
+- Authenticate once per socket, within 120 seconds of opening it and before any `subscribe`. A
+  rejection has `result: null` and an `error` such as `auth_invalid`, `auth_unavailable` or
+  `already_authenticated`, after which the service closes the socket. The service closes with
+  policy code 1008 and reason `auth_expired` or `auth_revoked` when the authentication ends.
+- A reconnect gets a new challenge. A signature is never valid on another socket.
+
+To sign elsewhere, use `validateOtcAuthChallenge`, `getOtcQuoteAuthTypedData` and
+`buildOtcQuoteAuthMessage`.
+
+### Cookie login (deprecated)
+
+`login`, `getAuthNonce`, `verifyAuth` and `buildOtcSiweMessage` are the earlier cookie session
+for sockets opened without an `auth` mode. Browsers that block cross-site cookies drop that
+session, so new integrations should use `auth=typed`. These methods remain until the service
+retires `/v1/auth/*`.
 
 ## Quotes
 
@@ -108,7 +158,7 @@ ws.onmessage = (event) => {
 };
 ```
 
-An ack has `result: null` and sets `error` when the server rejected that request. A
+A subscription ack has `result: null` and sets `error` when the server rejected that request. A
 `quote_batch` follows a successful subscribe. `status: 'available'` carries `price_x18`,
 `valid_until_ms`, and `base_size`. `status: 'unavailable'` does not.
 

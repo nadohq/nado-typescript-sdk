@@ -45,8 +45,12 @@
     "@nadohq/shared": "^0.93.0",
     "axios": "1.21.1"
   },
+  "peerDependencies": {
+    "viem": "2.52.0"
+  },
   "devDependencies": {
-    "@jest/globals": "30.4.1"
+    "@jest/globals": "30.4.1",
+    "viem": "2.52.0"
   },
   "gitHead": "c2b0e2f82e997d58209fba247d9701ed2ff33e5f"
 }
