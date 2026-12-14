@@ -1,4 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
+import { OtcQuoteAuthError } from './quoteAuth';
+import { OtcRequestError } from './requestError';
 import {
   buildOtcRfqAdmitMessage,
   buildOtcRfqSubscriptionMessage,
@@ -55,9 +57,41 @@ describe('buildOtcRfqSubscriptionMessage', () => {
 });
 
 describe('buildOtcRfqAdmitMessage', () => {
+  const ticket = `v1.1800003600000.${'5e'.repeat(32)}`;
+
   it('carries the ticket under its request id and nothing else', () => {
-    expect(
-      buildOtcRfqAdmitMessage({ id: 7, ticket: 'v1.1800003600000.mac' }),
-    ).toEqual({ method: 'admit', id: 7, ticket: 'v1.1800003600000.mac' });
+    expect(JSON.stringify(buildOtcRfqAdmitMessage({ id: 0, ticket }))).toBe(
+      `{"method":"admit","id":0,"ticket":"${ticket}"}`,
+    );
+  });
+
+  // JSON would send NaN as null, which the service cannot answer by ID
+  it.each([
+    NaN,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    '1' as unknown as number,
+  ])('refuses the request id %p', (id) => {
+    const build = () => buildOtcRfqAdmitMessage({ id, ticket });
+
+    expect(build).toThrow(OtcQuoteAuthError);
+    expect(build).toThrow(
+      expect.objectContaining({ code: 'invalid_request_id' }),
+    );
+  });
+
+  it.each([
+    ['an empty ticket', ''],
+    ['a Turnstile token', 'turnstile-token'],
+    ['a ticket with a short MAC', ticket.slice(0, -1)],
+    ['a missing ticket', undefined as unknown as string],
+  ])('refuses %s', (_name, malformed) => {
+    const build = () => buildOtcRfqAdmitMessage({ id: 1, ticket: malformed });
+
+    expect(build).toThrow(OtcRequestError);
+    expect(build).toThrow(
+      expect.objectContaining({ code: 'invalid_admission_ticket' }),
+    );
   });
 });

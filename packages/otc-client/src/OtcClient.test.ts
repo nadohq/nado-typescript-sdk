@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { AxiosError } from 'axios';
 import { OtcClient } from './OtcClient';
+import {
+  OTC_MAX_REQUEST_TIMEOUT_MS,
+  OtcRequestError,
+  OtcRequestErrorCode,
+} from './requestError';
 import { OtcResponseError, OtcResponseErrorCode } from './responseError';
 import { OtcServerTakerOrderParams } from './types/clientTypes';
 import { OTC_ERROR_CODES } from './types/otcErrorCodes';
@@ -24,7 +29,8 @@ interface Reply {
 }
 
 const ORIGIN = 'https://otc.test';
-const TICKET = 'v1.1800003600000.ticket-mac-marker';
+const TICKET_EXPIRES_AT_MS = 1800003600000;
+const TICKET = `v1.${TICKET_EXPIRES_AT_MS}.${'5e'.repeat(32)}`;
 const DEAL_ID = 'deal-1';
 const DIGEST = `0x${'ab'.repeat(32)}`;
 const TAKER = { product_id: 2 } as OtcServerTakerOrderParams;
@@ -45,9 +51,38 @@ const VERIFICATION_REFUSAL = {
   recovery_action: 'wait',
   retryable: true,
 };
+const FAILED = {
+  status: 'failure',
+  deal_id: DEAL_ID,
+  taker_digest: DIGEST,
+  error: 'The price is no longer acceptable.',
+  error_code: OTC_ERROR_CODES.PRICE_NOT_ACCEPTABLE,
+  failure_source: 'pricer',
+  failure_stage: 'maker_planning',
+  recovery_action: 'sign_new_order',
+  retryable: false,
+};
+const INVALID_REQUEST = {
+  status: 'failure',
+  error: 'The request body must be valid JSON.',
+  error_code: OTC_ERROR_CODES.INVALID_EXECUTION_REQUEST,
+  failure_source: 'taker',
+  failure_stage: 'admission',
+  recovery_action: 'sign_new_order',
+  retryable: false,
+};
+const NOT_FOUND = {
+  status: 'failure',
+  error: 'deal_id is unknown or no longer retained',
+  error_code: OTC_ERROR_CODES.EXECUTION_NOT_FOUND,
+  failure_source: 'otc',
+  failure_stage: 'otc_internal',
+  recovery_action: 'none',
+  retryable: false,
+};
 const IN_PROGRESS = {
   status: 'failure',
-  error: 'The execution is still in progress.',
+  error: 'execution is already in progress',
   error_code: OTC_ERROR_CODES.EXECUTION_IN_PROGRESS,
   failure_source: 'otc',
   failure_stage: 'otc_internal',
@@ -128,6 +163,20 @@ async function expectResponseError(
   });
 }
 
+/** `action` must reject with an `OtcRequestError` with this code. */
+async function expectRequestError(
+  action: Promise<unknown>,
+  code: OtcRequestErrorCode,
+) {
+  const error = await action.then(
+    () => undefined,
+    (caught: unknown) => caught,
+  );
+  expect(error).toBeInstanceOf(OtcRequestError);
+  expect((error as OtcRequestError).code).toBe(code);
+  return error as OtcRequestError;
+}
+
 function execute(admissionTicket?: string) {
   return client.execute({
     dealId: DEAL_ID,
@@ -184,53 +233,47 @@ describe('execute', () => {
   });
 
   it.each([
-    [
-      'a failed record',
-      200,
-      {
-        status: 'failure',
-        deal_id: DEAL_ID,
-        taker_digest: DIGEST,
-        error: 'The price is no longer acceptable.',
-        error_code: OTC_ERROR_CODES.PRICE_NOT_ACCEPTABLE,
-        recovery_action: 'sign_new_order',
-        retryable: false,
-      },
-    ],
+    ['a failed record', 200, FAILED],
     [
       'a record pending resolution',
       200,
       {
+        ...FAILED,
         status: 'pending_resolution',
-        deal_id: DEAL_ID,
-        taker_digest: DIGEST,
         error_code: OTC_ERROR_CODES.SETTLEMENT_OUTCOME_UNKNOWN,
         recovery_action: 'reconcile',
       },
     ],
     [
-      'a record with fields the client does not know',
+      'a record with its maker digests and a field added later',
       200,
-      { ...SUCCESS, customer_maker_digests: [DIGEST] },
+      { ...SUCCESS, customer_maker_digests: [DIGEST], added_later: 1 },
     ],
     [
-      'an invalid request refusal',
-      400,
-      {
-        status: 'failure',
-        error: 'The request body must be valid JSON.',
-        error_code: OTC_ERROR_CODES.INVALID_EXECUTION_REQUEST,
-        failure_source: 'taker',
-        failure_stage: 'admission',
-        recovery_action: 'sign_new_order',
-        retryable: false,
-      },
+      'a failed record with a recovery action the client does not know',
+      200,
+      { ...FAILED, recovery_action: 'added_later' },
     ],
+    [
+      'a failed record with the lowest error code the service can send',
+      200,
+      { ...FAILED, error_code: -2147483648 },
+    ],
+    ['an invalid request refusal', 400, INVALID_REQUEST],
     ['an in-progress refusal', 409, IN_PROGRESS],
+    [
+      'an order conflict refusal',
+      409,
+      { ...INVALID_REQUEST, error_code: OTC_ERROR_CODES.TAKER_ORDER_CONFLICT },
+    ],
     [
       'a rate limit refusal',
       429,
-      { ...IN_PROGRESS, error_code: OTC_ERROR_CODES.OTC_ADMISSION_LIMITED },
+      {
+        ...IN_PROGRESS,
+        failure_stage: 'admission',
+        error_code: OTC_ERROR_CODES.OTC_ADMISSION_LIMITED,
+      },
     ],
     [
       'an unavailable refusal',
@@ -266,12 +309,58 @@ describe('execute', () => {
     [
       'a failed record without its error code',
       200,
-      { ...SUCCESS, status: 'failure', error: 'failed' },
+      { ...FAILED, error_code: undefined },
     ],
+    [
+      'a success that also reports an error to reconcile',
+      200,
+      {
+        ...SUCCESS,
+        error_code: OTC_ERROR_CODES.SETTLEMENT_OUTCOME_UNKNOWN,
+        recovery_action: 'reconcile',
+      },
+    ],
+    ['a success that is also retryable', 200, { ...SUCCESS, retryable: false }],
+    [
+      'a failed record with a settlement',
+      200,
+      { ...FAILED, settlement_id: 'settlement-1' },
+    ],
+    [
+      'a record pending resolution with a settlement',
+      200,
+      {
+        ...FAILED,
+        status: 'pending_resolution',
+        settlement_id: 'settlement-1',
+      },
+    ],
+    [
+      'a record saying the deal is still in progress',
+      200,
+      { ...IN_PROGRESS, deal_id: DEAL_ID, taker_digest: DIGEST },
+    ],
+    ['a record with a retry delay', 200, { ...FAILED, retry_after_ms: 1000 }],
+    [
+      'a record whose maker digests are not digests',
+      200,
+      { ...SUCCESS, customer_maker_digests: ['0xab'] },
+    ],
+    [
+      'an error code above the 32-bit range',
+      200,
+      { ...FAILED, error_code: 2147483648 },
+    ],
+    [
+      'an error code below the 32-bit range',
+      503,
+      { ...IN_PROGRESS, error_code: -2147483649 },
+    ],
+    ['a fractional error code', 503, { ...IN_PROGRESS, error_code: 70300.5 }],
     [
       'a record with a non-numeric error code',
       200,
-      { ...SUCCESS, status: 'pending_resolution', error_code: '70500' },
+      { ...FAILED, status: 'pending_resolution', error_code: '70500' },
     ],
     [
       'a record claiming the verification refusal',
@@ -314,9 +403,58 @@ describe('execute', () => {
       },
     ],
     [
+      "a verification refusal with another deal's record fields",
+      403,
+      { ...VERIFICATION_REFUSAL, deal_id: 'deal-2', taker_digest: DIGEST },
+    ],
+    [
+      'a verification refusal with an empty message',
+      403,
+      { ...VERIFICATION_REFUSAL, error: '' },
+    ],
+    [
+      'a verification refusal with another message',
+      403,
+      { ...VERIFICATION_REFUSAL, error: 'Sign a new order.' },
+    ],
+    [
+      'a verification refusal with a settlement',
+      403,
+      { ...VERIFICATION_REFUSAL, settlement_id: 'settlement-1' },
+    ],
+    [
+      'a verification refusal with a retry delay',
+      403,
+      { ...VERIFICATION_REFUSAL, retry_after_ms: 1000 },
+    ],
+    [
+      'a verification refusal with a field added later',
+      403,
+      { ...VERIFICATION_REFUSAL, added_later: 1 },
+    ],
+    [
       'a verification refusal under another HTTP status',
       503,
       VERIFICATION_REFUSAL,
+    ],
+    ['a refusal under HTTP 201', 201, INVALID_REQUEST],
+    ['a refusal under HTTP 500', 500, INVALID_REQUEST],
+    ['a not-found refusal, which only a status read gets', 404, NOT_FOUND],
+    ['an in-progress refusal under another HTTP status', 503, IN_PROGRESS],
+    [
+      'a refusal with record identifiers',
+      503,
+      {
+        ...IN_PROGRESS,
+        error_code: OTC_ERROR_CODES.PRICER_UNAVAILABLE,
+        deal_id: DEAL_ID,
+        taker_digest: DIGEST,
+      },
+    ],
+    [
+      'a refusal with a settlement',
+      409,
+      { ...IN_PROGRESS, settlement_id: 'settlement-1' },
     ],
     [
       'a refusal that is not a failure',
@@ -342,6 +480,28 @@ describe('execute', () => {
 
       await expectResponseError(execute(TICKET), 'malformed_response', status);
       expect(received).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ['an empty ticket', ''],
+    ['a ticket of another version', TICKET.replace('v1.', 'v2.')],
+    ['a ticket with a padded expiration', TICKET.replace('v1.', 'v1.0')],
+    ['a ticket with a short MAC', TICKET.slice(0, -1)],
+    ['a ticket with an uppercase MAC', TICKET.toUpperCase().replace('V', 'v')],
+    ['a ticket with a line break', `${TICKET}\r\nx-injected: 1`],
+  ])(
+    'sends nothing for %s, and keeps it out of the error',
+    async (_name, ticket) => {
+      const error = await expectRequestError(
+        execute(ticket),
+        'invalid_admission_ticket',
+      );
+
+      expect(received).toHaveLength(0);
+      expect(
+        [error.message, JSON.stringify(error)].join(' ').includes(TICKET),
+      ).toBe(false);
     },
   );
 
@@ -381,6 +541,50 @@ describe('execute', () => {
   });
 });
 
+describe('timeoutMs', () => {
+  const timeouts = [
+    0,
+    -1,
+    1.5,
+    NaN,
+    Infinity,
+    OTC_MAX_REQUEST_TIMEOUT_MS + 1,
+    '50' as unknown as number,
+  ];
+
+  // Axios would read 0 as no deadline at all
+  it.each(timeouts)(
+    'sends no request with a timeout of %p',
+    async (timeoutMs) => {
+      reply = 'hang';
+      for (const send of [
+        () => client.execute({ dealId: DEAL_ID, taker: TAKER, timeoutMs }),
+        () =>
+          client.getExecutionStatus({
+            dealId: DEAL_ID,
+            takerDigest: DIGEST,
+            timeoutMs,
+          }),
+        () => client.getRfqStatus({ timeoutMs }),
+        () => client.getAdmission({ token: 'token', timeoutMs }),
+      ]) {
+        await expectRequestError(send(), 'invalid_timeout');
+      }
+      expect(received).toHaveLength(0);
+    },
+  );
+
+  it('accepts the longest timeout', async () => {
+    reply = 'hang';
+
+    await expectResponseError(
+      client.getRfqStatus({ timeoutMs: OTC_MAX_REQUEST_TIMEOUT_MS }),
+      'timeout',
+    );
+    expect(received[0].timeout).toBe(OTC_MAX_REQUEST_TIMEOUT_MS);
+  });
+});
+
 describe('getExecutionStatus', () => {
   it('posts the deal and its digest, with no ticket, and returns the record', async () => {
     reply = { status: 200, body: SUCCESS };
@@ -397,15 +601,21 @@ describe('getExecutionStatus', () => {
     expect(received[0].admission).toBeUndefined();
   });
 
-  it('returns a not-found refusal as the service sent it', async () => {
-    const body = {
-      status: 'failure',
-      error: 'No execution was found.',
-      error_code: OTC_ERROR_CODES.EXECUTION_NOT_FOUND,
-      recovery_action: 'none',
-      retryable: false,
-    };
-    reply = { status: 404, body };
+  it.each([
+    ['a not-found refusal', 404, NOT_FOUND],
+    ['an in-progress refusal, which has no digest', 409, IN_PROGRESS],
+    ['an invalid request refusal', 400, INVALID_REQUEST],
+    [
+      'a rate limit refusal',
+      429,
+      {
+        ...IN_PROGRESS,
+        failure_stage: 'admission',
+        error_code: OTC_ERROR_CODES.OTC_ADMISSION_LIMITED,
+      },
+    ],
+  ])('returns %s as the service sent it', async (_name, status, body) => {
+    reply = { status, body };
 
     await expect(getStatus()).resolves.toEqual(body);
   });
@@ -431,6 +641,18 @@ describe('getExecutionStatus', () => {
       'a rate limit that is not an execution response',
       429,
       { error: 'rate_limited' },
+    ],
+    ['a 404 with another error code', 404, INVALID_REQUEST],
+    ['a not-found refusal under another HTTP status', 400, NOT_FOUND],
+    [
+      'a 409 that is not a deal in progress',
+      409,
+      { ...INVALID_REQUEST, error_code: OTC_ERROR_CODES.DEAL_ID_CONFLICT },
+    ],
+    [
+      'a not-found refusal with record identifiers',
+      404,
+      { ...NOT_FOUND, deal_id: DEAL_ID, taker_digest: DIGEST },
     ],
   ])('refuses %s as a failed read', async (_name, status, body) => {
     reply = { status, body };
@@ -476,9 +698,6 @@ describe('getRfqStatus', () => {
     reply = { status: 200, body: { ...body, added_later: 1 } };
 
     await expect(client.getRfqStatus()).resolves.toEqual(body);
-
-    expect(received[0].method).toBe('get');
-    expect(received[0].url).toBe(`${ORIGIN}/v1/rfqs/status`);
   });
 
   it.each([
@@ -530,17 +749,16 @@ describe('getAdmission', () => {
   it('exchanges the token for a ticket', async () => {
     reply = {
       status: 200,
-      body: { ticket: TICKET, expires_at_ms: 1800003600000 },
+      body: { ticket: TICKET, expires_at_ms: TICKET_EXPIRES_AT_MS },
     };
 
     await expect(client.getAdmission({ token: TOKEN })).resolves.toEqual({
       status: 'admitted',
       ticket: TICKET,
-      expiresAtMs: 1800003600000,
+      expiresAtMs: TICKET_EXPIRES_AT_MS,
     });
 
     expect(received).toHaveLength(1);
-    expect(received[0].method).toBe('post');
     expect(received[0].url).toBe(`${ORIGIN}/v1/admission`);
     expect(JSON.parse(received[0].body ?? '')).toEqual({ token: TOKEN });
   });
@@ -582,11 +800,15 @@ describe('getAdmission', () => {
     });
   });
 
-  it('ignores a Retry-After that is not whole seconds', async () => {
+  it.each([
+    ['is not whole seconds', 'Wed, 21 Oct 2026 07:28:00 GMT'],
+    ['overflows to infinity', '9'.repeat(400)],
+    ['is not a safe number of milliseconds', '9007199254740992'],
+  ])('ignores a Retry-After that %s', async (_name, retryAfter) => {
     reply = {
       status: 429,
       body: { error: 'rate_limited' },
-      headers: { 'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT' },
+      headers: { 'retry-after': retryAfter },
     };
 
     await expect(client.getAdmission({ token: TOKEN })).resolves.toEqual({
@@ -597,9 +819,28 @@ describe('getAdmission', () => {
 
   it.each([
     ['a ticket without its expiry', { ticket: TICKET }],
-    ['an empty ticket', { ticket: '', expires_at_ms: 1800003600000 }],
-    ['a string expiry', { ticket: TICKET, expires_at_ms: '1800003600000' }],
+    ['an empty ticket', { ticket: '', expires_at_ms: TICKET_EXPIRES_AT_MS }],
+    [
+      'a string expiry',
+      { ticket: TICKET, expires_at_ms: String(TICKET_EXPIRES_AT_MS) },
+    ],
     ['a negative expiry', { ticket: TICKET, expires_at_ms: -1 }],
+    ['something that is not a ticket', { ticket: 'invalid', expires_at_ms: 0 }],
+    [
+      'an expiry other than the one in the ticket',
+      { ticket: TICKET, expires_at_ms: TICKET_EXPIRES_AT_MS + 1 },
+    ],
+    [
+      'a ticket that never expires',
+      { ticket: `v1.0.${'5e'.repeat(32)}`, expires_at_ms: 0 },
+    ],
+    [
+      'a ticket expiring past any safe time',
+      {
+        ticket: `v1.9007199254740993.${'5e'.repeat(32)}`,
+        expires_at_ms: 9007199254740992,
+      },
+    ],
     ['an HTML page', '<html></html>'],
   ])('refuses %s as malformed', async (_name, body) => {
     reply = { status: 200, body };

@@ -1,3 +1,4 @@
+import { OTC_ERROR_CODES } from '@nadohq/otc-client';
 import assert from 'node:assert/strict';
 import { before, beforeEach, describe, test } from 'node:test';
 import {
@@ -70,8 +71,8 @@ void describe(
       const { browser_verification_required: isRequired } =
         await ctx.otc.getRfqStatus();
 
+      // Never printed: an unexpected success would be a live ticket
       const result = await ctx.otc.getAdmission({ token: 'e2e-not-a-token' });
-      debugPrint('OTC admission', result);
 
       // Where no ticket is needed the token is not even checked
       assert.deepEqual(
@@ -91,8 +92,11 @@ void describe(
 
       assert.equal(result.status, 'failure');
       assertNonEmptyString(result.error, 'error');
-      assertNonNegativeInteger(result.error_code, 'error_code');
-      assertNonEmptyString(result.recovery_action, 'recovery_action');
+      assert.equal(result.error_code, OTC_ERROR_CODES.EXECUTION_NOT_FOUND);
+      assert.equal(result.recovery_action, 'none');
+      // A refusal before any record was read names no deal
+      assert.equal(result.deal_id, undefined);
+      assert.equal(result.taker_digest, undefined);
     });
   },
 );

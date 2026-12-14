@@ -1,13 +1,16 @@
 import { EngineOrderParams } from '@nadohq/engine-client';
 import {
   buildOtcRfqSubscriptionMessage,
+  OtcQuoteStream,
   OtcServerQuote,
+  OtcServerQuoteBatch,
   OtcServerRfqMessage,
   OtcServerTakerOrderParams,
 } from '@nadohq/otc-client';
 import {
   addDecimals,
   BigNumberish,
+  getOrderDigest,
   getOrderNonce,
   getOrderVerifyingAddress,
   packOrderAppendix,
@@ -17,13 +20,16 @@ import {
 import assert from 'node:assert/strict';
 import { before, beforeEach, describe, test } from 'node:test';
 import {
-  assertHexString,
   assertNonEmptyString,
   assertNonNegativeInteger,
 } from '../utils/assertions';
 import { debugPrint } from '../utils/debugPrint';
 import { delay } from '../utils/delay';
 import { getExpiration } from '../utils/getExpiration';
+import {
+  openAuthenticatingRfqSocket,
+  RfqMessageTimeoutError,
+} from '../utils/rfqSocket';
 import { createTestContext } from '../utils/runWithContext';
 import {
   TEST_DELAYS,
@@ -36,7 +42,6 @@ import { RunContext } from '../utils/types';
 
 /** Taker sells this much base; negative is a sell on both the RFQ stream and the order. */
 const TAKER_SIZE = -0.001;
-const QUOTE_TIMEOUT_MS = 10_000;
 
 void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
   let ctx: RunContext;
@@ -51,11 +56,12 @@ void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
 
   /**
    * Signs a fill-or-kill perp order with the engine builder and strips the engine-only
-   * fields, which is exactly what a taker sends to OTC.
+   * fields, which is exactly what a taker sends to OTC. The digest is computed here, before
+   * anything is submitted: a refusal carries none, and a status read needs it.
    */
   async function signTakerOrder(
     price: BigNumberish,
-  ): Promise<OtcServerTakerOrderParams> {
+  ): Promise<{ taker: OtcServerTakerOrderParams; takerDigest: string }> {
     const order: EngineOrderParams = {
       subaccountOwner: ctx.walletClientAddress,
       subaccountName: TEST_SUBACCOUNT_NAME,
@@ -64,68 +70,89 @@ void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
       expiration: getExpiration(60),
       appendix: packOrderAppendix({ orderExecutionType: 'fok' }),
     };
+    const nonce = getOrderNonce();
     const { payload } = await ctx.engine.payloadBuilder.buildPlaceOrderPayload({
       verifyingAddr: getOrderVerifyingAddress(TEST_PRODUCT_IDS.PERP_BTC),
       chainId: ctx.chainId,
       productId: TEST_PRODUCT_IDS.PERP_BTC,
       order,
-      nonce: getOrderNonce(),
+      nonce,
     });
     return {
-      order: payload.order,
-      signature: payload.signature,
-      product_id: payload.product_id,
+      taker: {
+        order: payload.order,
+        signature: payload.signature,
+        product_id: payload.product_id,
+      },
+      takerDigest: getOrderDigest({
+        order: { ...order, nonce },
+        chainId: ctx.chainId,
+        productId: TEST_PRODUCT_IDS.PERP_BTC,
+      }),
     };
   }
 
-  /** Opens the RFQ socket and resolves with the first `available` quote, or null on timeout. */
-  function fetchAvailableQuote(): Promise<OtcServerQuote | null> {
-    return new Promise((resolve) => {
-      const ws = new WebSocket(ctx.endpoints.otcRfqWs);
-      const finish = (quote: OtcServerQuote | null) => {
-        clearTimeout(timer);
-        ws.close();
-        resolve(quote);
-      };
-      const timer = setTimeout(() => finish(null), QUOTE_TIMEOUT_MS);
+  /**
+   * Subscribes the owner's stream on an authenticated socket and resolves with its first
+   * `available` quote, or null when the route only quotes it `unavailable` within the wait.
+   */
+  async function fetchAvailableQuote(): Promise<OtcServerQuote | null> {
+    const stream: OtcQuoteStream = {
+      type: 'quote',
+      productId: TEST_PRODUCT_IDS.PERP_BTC,
+      pricerId: TEST_OTC_PRICER_ID,
+      wallet: ctx.walletClientAddress,
+      size: addDecimals(TAKER_SIZE).toFixed(),
+      sizeUnit: 'base',
+    };
+    const findQuote = (batch: OtcServerQuoteBatch, status?: string) =>
+      batch.quotes.find(
+        (quote) =>
+          quote.product_id === stream.productId &&
+          quote.pricer_id === stream.pricerId &&
+          quote.wallet.toLowerCase() === stream.wallet.toLowerCase() &&
+          quote.size === stream.size &&
+          quote.size_unit === stream.sizeUnit &&
+          (status === undefined || quote.status === status),
+      );
+    const isBatch = (m: OtcServerRfqMessage): m is OtcServerQuoteBatch =>
+      'type' in m && m.type === 'quote_batch';
 
-      ws.onerror = () => finish(null);
-      ws.onopen = () => {
-        ws.send(
-          JSON.stringify(
-            buildOtcRfqSubscriptionMessage('subscribe', {
-              id: 1,
-              streams: [
-                {
-                  type: 'quote',
-                  productId: TEST_PRODUCT_IDS.PERP_BTC,
-                  pricerId: TEST_OTC_PRICER_ID,
-                  wallet: ctx.walletClientAddress,
-                  size: addDecimals(TAKER_SIZE).toFixed(),
-                  sizeUnit: 'base',
-                },
-              ],
-            }),
-          ),
-        );
-      };
-      ws.onmessage = (event) => {
-        const message = JSON.parse(String(event.data)) as OtcServerRfqMessage;
-        if ('result' in message) {
-          if (message.error !== undefined) {
-            finish(null);
+    const { socket } = await openAuthenticatingRfqSocket(ctx, 1);
+    try {
+      assert.equal((await socket.ack(1)).error, undefined);
+      socket.send(
+        buildOtcRfqSubscriptionMessage('subscribe', {
+          id: 2,
+          streams: [stream],
+        }),
+      );
+      assert.deepEqual(await socket.ack(2), { id: 2, result: null });
+
+      // The snapshot always names the stream, available or not
+      const snapshot = await socket.next(
+        (m): m is OtcServerQuoteBatch =>
+          isBatch(m) && findQuote(m) !== undefined,
+      );
+      const quoted = findQuote(snapshot, 'available');
+      if (quoted) {
+        return quoted;
+      }
+      const later = await socket
+        .next(
+          (m): m is OtcServerQuoteBatch =>
+            isBatch(m) && findQuote(m, 'available') !== undefined,
+        )
+        .catch((error: unknown) => {
+          if (error instanceof RfqMessageTimeoutError) {
+            return null;
           }
-          return;
-        }
-        if (message.type !== 'quote_batch') {
-          return;
-        }
-        const quote = message.quotes.find((q) => q.status === 'available');
-        if (quote) {
-          finish(quote);
-        }
-      };
-    });
+          throw error;
+        });
+      return later ? (findQuote(later, 'available') ?? null) : null;
+    } finally {
+      socket.close();
+    }
   }
 
   void test('rejects an empty body at admission', async () => {
@@ -146,7 +173,7 @@ void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
   void test('fails a signed order priced far from market', async () => {
     const dealId = `e2e-unfillable-${Date.now()}`;
     // Selling far above market cannot fill
-    const taker = await signTakerOrder(10_000_000);
+    const { taker, takerDigest } = await signTakerOrder(10_000_000);
 
     const result = await ctx.otc.execute({
       dealId,
@@ -162,13 +189,14 @@ void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
     assertNonEmptyString(result.failure_source, 'failure_source');
     assertNonEmptyString(result.failure_stage, 'failure_stage');
 
-    // Only a deal that reached execution carries a digest and is pollable
-    const takerDigest = result.taker_digest;
-    if (!takerDigest) {
+    // A refusal before a record names no deal, and the read below would find none. A record
+    // names this deal and the digest computed before submitting
+    if (result.taker_digest === undefined) {
+      assert.equal(result.deal_id, undefined);
       return;
     }
     assert.equal(result.deal_id, dealId);
-    assertHexString(takerDigest, 'taker_digest');
+    assert.equal(result.taker_digest, takerDigest);
 
     await delay(TEST_DELAYS.LONG);
     const status = await ctx.otc.getExecutionStatus({ dealId, takerDigest });
@@ -182,7 +210,7 @@ void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
   void test('fills a signed order at a quoted price', async (context) => {
     const quote = await fetchAvailableQuote();
     if (!quote) {
-      context.skip('no available quote for the taker size');
+      context.skip('the route quotes the taker size unavailable');
       return;
     }
     debugPrint('OTC quote', quote);
@@ -190,7 +218,9 @@ void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
     assert.ok(priceX18, 'available quote should carry price_x18');
 
     const dealId = `e2e-fill-${Date.now()}`;
-    const taker = await signTakerOrder(removeDecimals(priceX18));
+    const { taker, takerDigest } = await signTakerOrder(
+      removeDecimals(priceX18),
+    );
     assert.equal(toBigNumber(taker.order.priceX18).toFixed(), priceX18);
 
     const result = await ctx.otc.execute({
@@ -206,17 +236,15 @@ void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
       `expected success, got ${result.status}: ${'error' in result ? result.error : ''}`,
     );
     assert.equal(result.deal_id, dealId);
-    assertHexString(result.taker_digest, 'taker_digest');
+    assert.equal(result.taker_digest, takerDigest);
+    assert.equal('error_code' in result, false);
 
     await delay(TEST_DELAYS.LONG);
-    const status = await ctx.otc.getExecutionStatus({
-      dealId,
-      takerDigest: result.taker_digest,
-    });
+    const status = await ctx.otc.getExecutionStatus({ dealId, takerDigest });
     debugPrint('OTC fill status', status);
 
     assert.equal(status.status, 'success');
     assert.equal(status.deal_id, dealId);
-    assert.equal(status.taker_digest, result.taker_digest);
+    assert.equal(status.taker_digest, takerDigest);
   });
 });

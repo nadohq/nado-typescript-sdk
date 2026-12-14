@@ -1,3 +1,8 @@
+import { validateOtcQuoteAuthRequestId } from './quoteAuth';
+import {
+  getOtcAdmissionTicketExpiration,
+  OtcRequestError,
+} from './requestError';
 import {
   OtcQuoteStream,
   OtcRfqAdmitParams,
@@ -42,9 +47,16 @@ export function buildOtcRfqSubscriptionMessage<
  * Builds the `admit` message that presents a browser verification ticket on an RFQ socket.
  * Where verification is required, send it first and wait for its ack (same `id`,
  * `result: null`, no `error`) before `authenticate` or `subscribe`. Send it once per socket.
+ *
+ * @throws {OtcQuoteAuthError} `invalid_request_id` unless the ID is a non-negative safe integer
+ * @throws {OtcRequestError} `invalid_admission_ticket` unless the ticket has a ticket's shape
  */
 export function buildOtcRfqAdmitMessage(
   params: OtcRfqAdmitParams,
 ): OtcServerRfqAdmitRequest {
-  return { method: 'admit', id: params.id, ticket: params.ticket };
+  const id = validateOtcQuoteAuthRequestId(params.id);
+  if (getOtcAdmissionTicketExpiration(params.ticket) === undefined) {
+    throw new OtcRequestError('invalid_admission_ticket');
+  }
+  return { method: 'admit', id, ticket: params.ticket };
 }

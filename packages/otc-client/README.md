@@ -14,24 +14,25 @@ require one.
 
 ```ts
 import { OtcClient, OTC_CLIENT_ENDPOINTS } from '@nadohq/otc-client';
+import { getOrderDigest } from '@nadohq/shared';
 
 const otc = new OtcClient({ url: OTC_CLIENT_ENDPOINTS.inkMainnet });
 
-const result = await otc.execute({
-  dealId: crypto.randomUUID(),
-  taker,
-});
+// Keep both before submitting. They are the only way to read this deal back.
+const dealId = crypto.randomUUID();
+const takerDigest = getOrderDigest({ order, chainId, productId });
 
-if (result.deal_id && result.taker_digest) {
-  const status = await otc.getExecutionStatus({
-    dealId: result.deal_id,
-    takerDigest: result.taker_digest,
-  });
-}
+const result = await otc.execute({ dealId, taker, pricerId });
+
+const status = await otc.getExecutionStatus({ dealId, takerDigest });
 ```
 
-A `failure` refused before a record exists (any non-200 response) has no digest, so that
-response gives nothing to poll. Poll an in-progress failure once it includes `taker_digest`.
+`pricerId` names the route; the service requires it and has no default.
+
+Compute the order's digest and keep it with the `dealId` before calling `execute`. A refusal
+before a record was read (any non-200 response) carries neither, and that includes
+`EXECUTION_IN_PROGRESS` (HTTP 409): the deal is still executing and the response has no digest
+to poll with. Read it with the `dealId` and digest kept from before, after `retry_after_ms`.
 
 `execute` sends the order once and nothing in the client resends it. No `recovery_action`
 authorizes resending a signed order.
@@ -187,9 +188,15 @@ A subscription ack has `result: null` and sets `error` when the server rejected 
 The body is checked against its endpoint and HTTP status before it is returned:
 
 - HTTP 200 is an execution record. It carries the request's `deal_id` and a `taker_digest`
-  (the request's own, on a status read) and one of the three statuses.
-- Any other status is a refusal before a record was read: a `failure` with `error` and
-  `error_code`, and no `deal_id` or `taker_digest`.
+  (the request's own, on a status read) and one of the three statuses. A `success` carries no
+  error or recovery fields. A `failure` or `pending_resolution` carries no `settlement_id`.
+- HTTP 400, 409, 429 and 503, and 404 on a status read, are refusals before a record was read:
+  a `failure` with `error` and `error_code`, and no `deal_id`, `taker_digest` or
+  `settlement_id`. `EXECUTION_NOT_FOUND` is only a 404 on a status read, and
+  `EXECUTION_IN_PROGRESS` is only a 409.
+- HTTP 403 is only the browser verification refusal below, on `execute`.
+- A `recovery_action` the client does not know is returned as it is. Treat it as an unknown
+  outcome, never as a final failure.
 - Anything else throws `OtcResponseError` and is never returned as a result:
 
   | `code` | Meaning |
@@ -207,8 +214,12 @@ After `execute` throws, the order may or may not have been accepted. Read the or
 `dealId` and digest with `getExecutionStatus`; do not submit again. A status read that throws
 or returns `EXECUTION_NOT_FOUND` proves nothing about the deal either.
 
-`execute`, `getExecutionStatus`, `getRfqStatus` and `getAdmission` take an optional `timeoutMs`.
-Giving up on an `execute` does not cancel it.
+`execute`, `getExecutionStatus`, `getRfqStatus` and `getAdmission` take an optional `timeoutMs`,
+a whole number from 1 to `OTC_MAX_REQUEST_TIMEOUT_MS` (10 minutes). Giving up on an `execute`
+does not cancel it.
+
+A malformed `timeoutMs` or `admissionTicket` throws `OtcRequestError` (`invalid_timeout`,
+`invalid_admission_ticket`) and nothing is sent.
 
 ## Browser verification
 
@@ -231,11 +242,14 @@ if (status.browser_verification_required) {
 
 `getAdmission` returns one of:
 
-- `{ status: 'admitted', ticket, expiresAtMs }`.
+- `{ status: 'admitted', ticket, expiresAtMs }`. The ticket is `v1.<expires_at_ms>.<mac>` and
+  `expiresAtMs` is the expiration it states; any other body throws `malformed_response`. Only
+  the service can tell whether a ticket is authentic.
 - `{ status: 'not_required' }`: no ticket is needed now. This grants nothing for later.
 - `{ status: 'rejected', error, retryAfterMs? }`, where `error` is `invalid_request`,
   `verification_failed`, `rate_limited` or `verification_unavailable`. A token is single use,
-  so verify again before another exchange.
+  so verify again before another exchange. `retryAfterMs` is set only when the service sent a
+  whole number of seconds that fits a safe integer of milliseconds.
 
 Present the ticket in two places, and nowhere else:
 
@@ -251,6 +265,8 @@ Present the ticket in two places, and nowhere else:
 
   The service also closes an open socket with that reason when verification becomes required
   or its ticket expires. An `admit` that was not needed is acknowledged and grants nothing.
+  `buildOtcRfqAdmitMessage` throws on a request ID that is not a non-negative safe integer
+  (`OtcQuoteAuthError`, `invalid_request_id`) or a ticket of another shape (`OtcRequestError`).
 
 - **Execution.** Pass it to that one call:
 
@@ -263,7 +279,7 @@ Present the ticket in two places, and nowhere else:
 
 Without a valid ticket, `execute` returns the HTTP 403 refusal
 `error_code: OTC_ERROR_CODES.BROWSER_VERIFICATION_REQUIRED` (70029), with
-`recovery_action: 'wait'`. The client returns it only when the response is that complete
-refusal, so it means this request was not accepted. It says nothing about an earlier attempt
+`recovery_action: 'wait'`. The client returns it only when the response is exactly that
+refusal, with no other field, so it means this request was not accepted. It says nothing about an earlier attempt
 with the same `dealId`: if one may have been sent, read its status. Either way the order is
 not resent; get a new ticket and let the user decide again.

@@ -15,6 +15,11 @@ import {
   validateOtcQuoteAuthRequestId,
   validateOtcQuoteAuthSender,
 } from './quoteAuth';
+import {
+  getOtcAdmissionTicketExpiration,
+  OTC_MAX_REQUEST_TIMEOUT_MS,
+  OtcRequestError,
+} from './requestError';
 import { OtcResponseError } from './responseError';
 import { buildOtcSiweMessage } from './siweMessage';
 import {
@@ -282,12 +287,11 @@ export class OtcClient {
         : {};
     if (response.status === 200) {
       const { ticket, expires_at_ms: expiresAtMs } = data;
+      // The ticket states its own expiration; the body must say the same.
       if (
         typeof ticket !== 'string' ||
-        !ticket ||
         typeof expiresAtMs !== 'number' ||
-        !Number.isSafeInteger(expiresAtMs) ||
-        expiresAtMs < 0
+        getOtcAdmissionTicketExpiration(ticket) !== expiresAtMs
       ) {
         throw new OtcResponseError('malformed_response', response.status);
       }
@@ -300,12 +304,15 @@ export class OtcClient {
       throw new OtcResponseError('unexpected_status', response.status);
     }
     const retryAfter: unknown = response.headers['retry-after'];
+    const retryAfterMs =
+      typeof retryAfter === 'string' && /^\d+$/.test(retryAfter)
+        ? Number(retryAfter) * 1000
+        : undefined;
     return {
       status: 'rejected',
       error,
-      ...(typeof retryAfter === 'string' && /^\d+$/.test(retryAfter)
-        ? { retryAfterMs: Number(retryAfter) * 1000 }
-        : {}),
+      // A delay too large to represent is no delay to wait out.
+      ...(Number.isSafeInteger(retryAfterMs) ? { retryAfterMs } : {}),
     };
   }
 
@@ -317,9 +324,16 @@ export class OtcClient {
    * attempt with the same `dealId`. After a thrown {@link OtcResponseError} the outcome is
    * unknown: read the deal with {@link OtcClient.getExecutionStatus} and do not resubmit.
    *
+   * @throws {OtcRequestError} Before sending, when `admissionTicket` or `timeoutMs` is malformed
    * @throws {OtcResponseError} When there is no response of the documented shape for this deal
    */
   async execute(params: OtcExecuteParams): Promise<OtcServerExecutionResponse> {
+    if (
+      params.admissionTicket !== undefined &&
+      getOtcAdmissionTicketExpiration(params.admissionTicket) === undefined
+    ) {
+      throw new OtcRequestError('invalid_admission_ticket');
+    }
     const response = await this.request({
       method: 'post',
       url: `${this.opts.url}/v1/executor`,
@@ -329,9 +343,10 @@ export class OtcClient {
         ...(params.pricerId ? { pricer_id: params.pricerId } : {}),
       },
       // Only on this request: a ticket in the instance defaults would leak to other routes.
-      headers: params.admissionTicket
-        ? { 'x-otc-admission': params.admissionTicket }
-        : undefined,
+      headers:
+        params.admissionTicket !== undefined
+          ? { 'x-otc-admission': params.admissionTicket }
+          : undefined,
       timeout: params.timeoutMs,
     });
     return validateOtcExecutionResponse({
@@ -407,6 +422,17 @@ export class OtcClient {
   private async request(
     config: AxiosRequestConfig,
   ): Promise<AxiosResponse<unknown>> {
+    // Axios reads a zero timeout as no timeout at all.
+    if (
+      config.timeout !== undefined &&
+      !(
+        Number.isInteger(config.timeout) &&
+        config.timeout > 0 &&
+        config.timeout <= OTC_MAX_REQUEST_TIMEOUT_MS
+      )
+    ) {
+      throw new OtcRequestError('invalid_timeout');
+    }
     try {
       return await this.axiosInstance.request<unknown>(config);
     } catch (error) {

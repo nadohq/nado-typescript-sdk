@@ -6,7 +6,9 @@ import { OtcQuoteSizeUnit, OtcServerAdmission } from './serverTypes';
 export interface OtcRequestTimeoutParams {
   /**
    * Gives up on the response after this many milliseconds and throws `OtcResponseError`
-   * (`timeout`). Giving up on an `execute` does not cancel it. No limit when omitted.
+   * (`timeout`). Giving up on an `execute` does not cancel it. No limit when omitted. A whole
+   * number from 1 to `OTC_MAX_REQUEST_TIMEOUT_MS`; anything else throws `OtcRequestError`
+   * (`invalid_timeout`) before the request is sent.
    */
   timeoutMs?: number;
 }

@@ -11,6 +11,13 @@ import { RunContext } from './types';
 const OPEN_TIMEOUT_MS = 10_000;
 const MESSAGE_TIMEOUT_MS = 10_000;
 
+/** No matching message arrived within the bounded wait; the socket itself is still open. */
+export class RfqMessageTimeoutError extends Error {
+  constructor() {
+    super('timed out waiting for RFQ message');
+  }
+}
+
 interface Waiter {
   matches: (message: OtcServerRfqMessage) => boolean;
   resolve: (message: OtcServerRfqMessage) => void;
@@ -94,7 +101,7 @@ export async function openRfqSocket(url: string): Promise<RfqSocket> {
         reject,
         timer: setTimeout(() => {
           waiters.splice(waiters.indexOf(waiter), 1);
-          reject(new Error('timed out waiting for RFQ message'));
+          reject(new RfqMessageTimeoutError());
         }, MESSAGE_TIMEOUT_MS),
       };
       waiters.push(waiter);
