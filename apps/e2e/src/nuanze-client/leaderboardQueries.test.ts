@@ -374,6 +374,19 @@ void describe(
             subaccountHex: ABSENT_SUBACCOUNT_HEX,
             tradingStyle: unknownStyle,
           }),
+        () =>
+          leaderboardClient.getFollowedLeaderboard({
+            subaccountHex: FOLLOWED_LEADERBOARD_SUBACCOUNT_HEX,
+            timeframe: '30d',
+            tradingStyle: unknownStyle,
+          }),
+        () =>
+          leaderboardClient.getFollowedLeaderboardPosition({
+            subaccountHex: FOLLOWED_LEADERBOARD_SUBACCOUNT_HEX,
+            viewAs: ABSENT_SUBACCOUNT_HEX,
+            timeframe: '30d',
+            tradingStyle: unknownStyle,
+          }),
       ];
       for (const request of requests) {
         try {
@@ -1056,6 +1069,193 @@ void describe(
         assert.equal(error.httpStatus, 400);
         assertNonEmptyString(error.requestId, 'error.requestId');
       }
+    });
+  },
+);
+
+// Kept apart from the suite above so that neither outgrows its time budget.
+void describe(
+  '[nuanze-client]: leaderboard trading styles',
+  { timeout: TEST_TIMEOUTS.DEFAULT },
+  () => {
+    let leaderboardClient: RunContext['nuanze'];
+
+    before(() => {
+      leaderboardClient = createTestContext().nuanze;
+    });
+
+    void test('reports the size of every trading style in one response', async () => {
+      const params = { timeframe: '30d' as const, limit: 1 };
+      const [unfiltered, ...filtered] = await Promise.all([
+        leaderboardClient.getSubaccountLeaderboard(params),
+        ...NUANZE_TRADING_STYLES.map((tradingStyle) =>
+          leaderboardClient.getSubaccountLeaderboard({
+            ...params,
+            tradingStyle,
+          }),
+        ),
+      ]);
+      debugPrint('Trading style counts', unfiltered.tradingStyleCounts);
+
+      assert.deepEqual(
+        Object.keys(unfiltered.tradingStyleCounts).sort(),
+        [...NUANZE_TRADING_STYLES].sort(),
+        'tradingStyleCounts should have a key for every trading style',
+      );
+      let labelled = 0;
+      for (const [index, tradingStyle] of NUANZE_TRADING_STYLES.entries()) {
+        const count = unfiltered.tradingStyleCounts[tradingStyle];
+        assertNonNegativeInteger(count, `tradingStyleCounts.${tradingStyle}`);
+        const response = filtered[index];
+        assert.ok(response, `a response for ${tradingStyle}`);
+        assert.equal(
+          count,
+          response.totalCount,
+          `tradingStyleCounts.${tradingStyle} should equal the totalCount of the ${tradingStyle} filter`,
+        );
+        assert.deepEqual(
+          response.tradingStyleCounts,
+          unfiltered.tradingStyleCounts,
+          'selecting a trading style should not change the counts',
+        );
+        labelled += count;
+      }
+      assert.ok(labelled > 0, 'some subaccount should carry a trading style');
+      assert.ok(
+        labelled <= unfiltered.totalCount,
+        'unlabelled subaccounts should be in none of the counts',
+      );
+    });
+
+    void test('narrows the followed leaderboard to one trading style', async (context) => {
+      const params = {
+        subaccountHex: FOLLOWED_LEADERBOARD_SUBACCOUNT_HEX,
+        timeframe: '30d' as const,
+        limit: 200,
+        includePrivate: true,
+        includeUntraded: true,
+        includeUnclaimed: true,
+      };
+      const unfiltered = await leaderboardClient.getFollowedLeaderboard(params);
+      const labelled = unfiltered.items.find(
+        (item) => item.tradingStyle !== null,
+      );
+      if (!labelled?.tradingStyle || unfiltered.nextCursor !== null) {
+        context.skip(
+          'fixture follower follows no subaccount with a trading style on one page',
+        );
+        return;
+      }
+      const tradingStyle = labelled.tradingStyle;
+      const expected = unfiltered.items.filter(
+        (item) => item.tradingStyle === tradingStyle,
+      );
+
+      const filtered = await leaderboardClient.getFollowedLeaderboard({
+        ...params,
+        tradingStyle,
+      });
+      debugPrint(`Followed leaderboard, ${tradingStyle} only`, filtered);
+
+      assertArrayElements(
+        filtered.items,
+        assertFollowedLeaderboardItemShape,
+        'filtered.items',
+      );
+      assert.equal(filtered.nextCursor, null);
+      // The same followed subaccounts, in the same order, re-ranked within the label.
+      assert.deepEqual(
+        filtered.items,
+        expected.map((item, index) => ({ ...item, filteredRank: index + 1 })),
+      );
+
+      // One response sizes every label, whichever one the request selects.
+      assert.deepEqual(
+        Object.keys(unfiltered.tradingStyleCounts).sort(),
+        [...NUANZE_TRADING_STYLES].sort(),
+        'tradingStyleCounts should have a key for every trading style',
+      );
+      for (const style of NUANZE_TRADING_STYLES) {
+        assert.equal(
+          unfiltered.tradingStyleCounts[style],
+          unfiltered.items.filter((item) => item.tradingStyle === style).length,
+          `tradingStyleCounts.${style} should count the followed subaccounts carrying it`,
+        );
+      }
+      assert.deepEqual(
+        filtered.tradingStyleCounts,
+        unfiltered.tradingStyleCounts,
+        'selecting a trading style should not change the counts',
+      );
+    });
+
+    void test('ranks a followed position within its trading style', async (context) => {
+      const params = {
+        subaccountHex: FOLLOWED_LEADERBOARD_SUBACCOUNT_HEX,
+        timeframe: '30d' as const,
+        includePrivate: true,
+        includeUntraded: true,
+        includeUnclaimed: true,
+      };
+      const collection = await leaderboardClient.getFollowedLeaderboard({
+        ...params,
+        limit: 200,
+      });
+      const labelled = collection.items.find(
+        (item) => item.tradingStyle !== null,
+      );
+      if (!labelled?.tradingStyle) {
+        context.skip(
+          'fixture follower follows no subaccount with a trading style',
+        );
+        return;
+      }
+      const tradingStyle = labelled.tradingStyle;
+      const otherStyle = NUANZE_TRADING_STYLES.find(
+        (style) => style !== tradingStyle,
+      );
+      assert.ok(otherStyle, 'there should be more than one trading style');
+
+      const [filtered, within, outside, inline] = await Promise.all([
+        leaderboardClient.getFollowedLeaderboard({
+          ...params,
+          limit: 200,
+          tradingStyle,
+        }),
+        leaderboardClient.getFollowedLeaderboardPosition({
+          ...params,
+          viewAs: labelled.subaccountHex,
+          tradingStyle,
+        }),
+        leaderboardClient.getFollowedLeaderboardPosition({
+          ...params,
+          viewAs: labelled.subaccountHex,
+          tradingStyle: otherStyle,
+        }),
+        leaderboardClient.getFollowedLeaderboard({
+          ...params,
+          limit: 1,
+          tradingStyle: otherStyle,
+          viewAs: labelled.subaccountHex,
+        }),
+      ]);
+      debugPrint('Followed position within its trading style', within);
+
+      const expected = filtered.items.find(
+        (item) => item.subaccountHex === labelled.subaccountHex,
+      );
+      assert.ok(expected, 'the filtered collection should keep the subaccount');
+      assert.equal(within.filteredRank, expected.filteredRank);
+      assert.deepEqual(within.item, expected);
+      assert.equal(within.item?.globalRank, labelled.globalRank);
+
+      // Another label excludes the row from the ranked population but keeps the item.
+      assert.equal(outside.filteredRank, null);
+      assert.deepEqual(outside.item, { ...labelled, filteredRank: null });
+      assert.deepEqual(inline.viewer, {
+        filteredRank: null,
+        item: { ...labelled, filteredRank: null },
+      });
     });
   },
 );
