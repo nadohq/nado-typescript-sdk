@@ -1,3 +1,4 @@
+import { stringToBytes } from 'viem';
 import { OtcResponseError } from './responseError';
 import { OTC_ERROR_CODES } from './types/otcErrorCodes';
 import { OtcServerExecutionResponse } from './types/serverTypes';
@@ -7,11 +8,13 @@ interface ValidateExecutionResponseParams {
   endpoint: 'execute' | 'status';
   httpStatus: number;
   data: unknown;
-  /** The request's `deal_id`. A record must carry exactly this one. */
-  dealId: string;
-  /** The request's `taker_digest`, for a status read. A record must carry this one. */
-  takerDigest?: string;
+  /** The request's `deal_id`, as sent. A record must carry exactly this one. */
+  dealId: unknown;
+  /** The request's `taker_digest`, as sent on a status read. A record must carry this one. */
+  takerDigest?: unknown;
 }
+
+const MAX_DEAL_ID_BYTES = 128;
 
 const DIGEST_PATTERN = /^0x[0-9a-f]{64}$/;
 const I32_MIN = -2147483648;
@@ -176,6 +179,9 @@ export function validateOtcExecutionResponse({
 
   if (
     typeof body.deal_id !== 'string' ||
+    // The service keys no record by an empty or longer deal ID.
+    !body.deal_id ||
+    stringToBytes(body.deal_id).length > MAX_DEAL_ID_BYTES ||
     typeof body.taker_digest !== 'string' ||
     !DIGEST_PATTERN.test(body.taker_digest) ||
     !(
@@ -197,10 +203,12 @@ export function validateOtcExecutionResponse({
   if (!isKnownVariant) {
     throw malformed;
   }
+  // A status read was asked for one digest; a record answers it only by carrying that digest.
   if (
     body.deal_id !== dealId ||
-    (takerDigest !== undefined &&
-      body.taker_digest !== takerDigest.toLowerCase())
+    (endpoint === 'status' &&
+      (typeof takerDigest !== 'string' ||
+        body.taker_digest !== takerDigest.toLowerCase()))
   ) {
     throw new OtcResponseError('execution_mismatch', httpStatus);
   }

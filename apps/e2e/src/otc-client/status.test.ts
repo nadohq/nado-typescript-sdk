@@ -71,16 +71,14 @@ void describe(
       const { browser_verification_required: isRequired } =
         await ctx.otc.getRfqStatus();
 
-      // Never printed: an unexpected success would be a live ticket
       const result = await ctx.otc.getAdmission({ token: 'e2e-not-a-token' });
 
-      // Where no ticket is needed the token is not even checked
-      assert.deepEqual(
-        result,
-        isRequired
-          ? { status: 'rejected', error: 'verification_failed' }
-          : { status: 'not_required' },
-      );
+      // Only the outcome is ever compared, so a failure prints no more than that: an unexpected
+      // success would hold a live ticket. Where no ticket is needed the token is not checked
+      assert.equal(result.status, isRequired ? 'rejected' : 'not_required');
+      if (result.status === 'rejected') {
+        assert.equal(result.error, 'verification_failed');
+      }
     });
 
     void test('getExecutionStatus returns a failure body for an unknown deal', async () => {

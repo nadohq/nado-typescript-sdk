@@ -511,6 +511,52 @@ describe('execute', () => {
     await expectResponseError(execute(), 'execution_mismatch', 200);
   });
 
+  it('holds the record to the deal that was sent, not to params changed since', async () => {
+    const params = { dealId: DEAL_ID, taker: TAKER };
+    reply = { status: 200, body: { ...SUCCESS, deal_id: 'deal-2' } };
+
+    const pending = client.execute(params);
+    params.dealId = 'deal-2';
+
+    await expectResponseError(pending, 'execution_mismatch', 200);
+    expect(JSON.parse(received[0].body ?? '')).toMatchObject({
+      deal_id: DEAL_ID,
+    });
+  });
+
+  it.each([
+    ['one byte', 'a', true],
+    ['128 bytes', 'a'.repeat(128), true],
+    ['128 bytes of multi-byte characters', 'é'.repeat(64), true],
+    ['an empty deal ID', '', false],
+    ['129 bytes', 'a'.repeat(129), false],
+    ['129 bytes in 127 characters', `${'a'.repeat(126)}€`, false],
+  ])(
+    'reads a matching record keyed by %s only if the service could hold it',
+    async (_name, dealId, isPossible) => {
+      const record = { ...SUCCESS, deal_id: dealId };
+      reply = { status: 200, body: record };
+      const executed = client.execute({ dealId, taker: TAKER });
+      const read = client.getExecutionStatus({ dealId, takerDigest: DIGEST });
+
+      if (isPossible) {
+        await expect(executed).resolves.toEqual(record);
+        await expect(read).resolves.toEqual(record);
+        return;
+      }
+      await expectResponseError(executed, 'malformed_response', 200);
+      await expectResponseError(read, 'malformed_response', 200);
+    },
+  );
+
+  it('still returns the refusal of a request with no deal ID', async () => {
+    reply = { status: 400, body: INVALID_REQUEST };
+
+    await expect(client.execute({ dealId: '', taker: TAKER })).resolves.toEqual(
+      INVALID_REQUEST,
+    );
+  });
+
   it('reports a dropped connection without the request, and does not resend', async () => {
     reply = 'drop';
 
@@ -627,6 +673,42 @@ describe('getExecutionStatus', () => {
     };
 
     await expectResponseError(getStatus(), 'execution_mismatch', 200);
+  });
+
+  it('holds the record to the deal and digest that were sent, not to params changed since', async () => {
+    const otherDigest = `0x${'cd'.repeat(32)}`;
+    const params = { dealId: DEAL_ID, takerDigest: DIGEST };
+    reply = {
+      status: 200,
+      body: { ...SUCCESS, deal_id: 'deal-2', taker_digest: otherDigest },
+    };
+
+    const pending = client.getExecutionStatus(params);
+    params.dealId = 'deal-2';
+    params.takerDigest = otherDigest;
+
+    await expectResponseError(pending, 'execution_mismatch', 200);
+    expect(JSON.parse(received[0].body ?? '')).toEqual({
+      deal_id: DEAL_ID,
+      taker_digest: DIGEST,
+    });
+  });
+
+  it.each([
+    ['no digest', undefined],
+    ['a null digest', null],
+    ['a numeric digest', 7],
+  ])('matches no record to a read sent with %s', async (_name, takerDigest) => {
+    reply = { status: 200, body: SUCCESS };
+
+    await expectResponseError(
+      client.getExecutionStatus({
+        dealId: DEAL_ID,
+        takerDigest: takerDigest as unknown as string,
+      }),
+      'execution_mismatch',
+      200,
+    );
   });
 
   it('never reads a browser verification refusal: a status read has no gate', async () => {
@@ -761,6 +843,25 @@ describe('getAdmission', () => {
     expect(received).toHaveLength(1);
     expect(received[0].url).toBe(`${ORIGIN}/v1/admission`);
     expect(JSON.parse(received[0].body ?? '')).toEqual({ token: TOKEN });
+  });
+
+  it('refuses a ticket that comes with an error', async () => {
+    reply = {
+      status: 200,
+      body: {
+        ticket: TICKET,
+        expires_at_ms: TICKET_EXPIRES_AT_MS,
+        error: 'verification_failed',
+      },
+    };
+
+    const error = await responseErrorOf(client.getAdmission({ token: TOKEN }));
+
+    expect({ code: error.code, httpStatus: error.httpStatus }).toEqual({
+      code: 'malformed_response',
+      httpStatus: 200,
+    });
+    expect(JSON.stringify(error)).not.toContain(TICKET);
   });
 
   it('reads 204 as no ticket needed', async () => {

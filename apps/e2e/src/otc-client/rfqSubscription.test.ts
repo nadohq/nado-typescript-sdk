@@ -10,7 +10,11 @@ import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import { assertArray, assertNonEmptyString } from '../utils/assertions';
 import { debugPrint } from '../utils/debugPrint';
-import { openAuthenticatingRfqSocket, openRfqSocket } from '../utils/rfqSocket';
+import {
+  assertRfqSocketAuthenticated,
+  openAuthenticatingRfqSocket,
+  openRfqSocket,
+} from '../utils/rfqSocket';
 import { createTestContext } from '../utils/runWithContext';
 import {
   TEST_OTC_PRICER_ID,
@@ -61,9 +65,9 @@ void describe(
     });
 
     void test('subscribes, streams matching quotes and unsubscribes when authenticated', async () => {
-      const { socket } = await openAuthenticatingRfqSocket(ctx, 1);
+      const { socket, challenge } = await openAuthenticatingRfqSocket(ctx, 1);
       try {
-        assert.equal((await socket.ack(1)).error, undefined);
+        await assertRfqSocketAuthenticated(ctx, socket, 1, challenge);
         socket.send(
           buildOtcRfqSubscriptionMessage('subscribe', {
             id: 2,

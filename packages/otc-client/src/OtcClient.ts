@@ -87,6 +87,9 @@ export class OtcClient {
   constructor(opts: OtcClientOpts) {
     this.opts = opts;
     this.axiosInstance = axios.create({
+      // Never XHR, which follows a redirect by sending the request again and cannot be told
+      // not to.
+      adapter: ['http', 'fetch'],
       withCredentials: false,
       validateStatus: () => true,
       headers: getNadoClientTypeHeaders(opts.clientType),
@@ -289,6 +292,7 @@ export class OtcClient {
       const { ticket, expires_at_ms: expiresAtMs } = data;
       // The ticket states its own expiration; the body must say the same.
       if (
+        data.error !== undefined ||
         typeof ticket !== 'string' ||
         typeof expiresAtMs !== 'number' ||
         getOtcAdmissionTicketExpiration(ticket) !== expiresAtMs
@@ -334,11 +338,14 @@ export class OtcClient {
     ) {
       throw new OtcRequestError('invalid_admission_ticket');
     }
+    // Read once: the response is checked against the deal that was sent, whatever the caller
+    // does to `params` meanwhile.
+    const { dealId } = params;
     const response = await this.request({
       method: 'post',
       url: `${this.opts.url}/v1/executor`,
       data: {
-        deal_id: params.dealId,
+        deal_id: dealId,
         taker: params.taker,
         ...(params.pricerId ? { pricer_id: params.pricerId } : {}),
       },
@@ -353,7 +360,7 @@ export class OtcClient {
       endpoint: 'execute',
       httpStatus: response.status,
       data: response.data,
-      dealId: params.dealId,
+      dealId,
     });
   }
 
@@ -367,18 +374,19 @@ export class OtcClient {
   async getExecutionStatus(
     params: OtcGetExecutionStatusParams,
   ): Promise<OtcServerExecutionResponse> {
+    const { dealId, takerDigest } = params;
     const response = await this.request({
       method: 'post',
       url: `${this.opts.url}/v1/executor/status`,
-      data: { deal_id: params.dealId, taker_digest: params.takerDigest },
+      data: { deal_id: dealId, taker_digest: takerDigest },
       timeout: params.timeoutMs,
     });
     return validateOtcExecutionResponse({
       endpoint: 'status',
       httpStatus: response.status,
       data: response.data,
-      dealId: params.dealId,
-      takerDigest: params.takerDigest,
+      dealId,
+      takerDigest,
     });
   }
 
@@ -416,8 +424,9 @@ export class OtcClient {
   }
 
   /**
-   * Sends one request. A request that got no HTTP response throws without the Axios error,
-   * which holds the request's headers and body.
+   * Sends one request, once: a redirect is returned as the response it is, never followed. A
+   * request that got no HTTP response throws without the Axios error, which holds the
+   * request's headers and body.
    */
   private async request(
     config: AxiosRequestConfig,
@@ -434,7 +443,10 @@ export class OtcClient {
       throw new OtcRequestError('invalid_timeout');
     }
     try {
-      return await this.axiosInstance.request<unknown>(config);
+      return await this.axiosInstance.request<unknown>({
+        ...config,
+        maxRedirects: 0,
+      });
     } catch (error) {
       if (!axios.isAxiosError(error)) {
         throw error;

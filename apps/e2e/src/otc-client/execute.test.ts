@@ -27,6 +27,7 @@ import { debugPrint } from '../utils/debugPrint';
 import { delay } from '../utils/delay';
 import { getExpiration } from '../utils/getExpiration';
 import {
+  assertRfqSocketAuthenticated,
   openAuthenticatingRfqSocket,
   RfqMessageTimeoutError,
 } from '../utils/rfqSocket';
@@ -118,9 +119,9 @@ void describe('[otc-client]: execute', { timeout: TEST_TIMEOUTS.LONG }, () => {
     const isBatch = (m: OtcServerRfqMessage): m is OtcServerQuoteBatch =>
       'type' in m && m.type === 'quote_batch';
 
-    const { socket } = await openAuthenticatingRfqSocket(ctx, 1);
+    const { socket, challenge } = await openAuthenticatingRfqSocket(ctx, 1);
     try {
-      assert.equal((await socket.ack(1)).error, undefined);
+      await assertRfqSocketAuthenticated(ctx, socket, 1, challenge);
       socket.send(
         buildOtcRfqSubscriptionMessage('subscribe', {
           id: 2,

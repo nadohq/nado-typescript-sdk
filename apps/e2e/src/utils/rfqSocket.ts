@@ -5,6 +5,8 @@ import {
   OtcServerRfqAuthenticateAck,
   OtcServerRfqMessage,
 } from '@nadohq/otc-client';
+import { subaccountToHex } from '@nadohq/shared';
+import assert from 'node:assert/strict';
 
 import { RunContext } from './types';
 
@@ -146,6 +148,37 @@ export async function openAuthenticatingRfqSocket(ctx: RunContext, id: number) {
     socket.close();
     throw error;
   }
+}
+
+/**
+ * Reads the ack of the `authenticate` sent as request `id` and requires it to name the test
+ * wallet's identity, held until the challenge expires. A bare `result: null` with the same ID is
+ * not an authentication.
+ *
+ * @param ctx Test context whose wallet authenticated
+ * @param socket Socket from {@link openAuthenticatingRfqSocket}
+ * @param id Request ID of the `authenticate` message
+ * @param challenge The challenge that socket was given
+ */
+export async function assertRfqSocketAuthenticated(
+  ctx: RunContext,
+  socket: RfqSocket,
+  id: number,
+  challenge: OtcServerAuthChallenge,
+) {
+  const owner = ctx.walletClientAddress.toLowerCase();
+  assert.deepEqual(await socket.ack(id), {
+    id,
+    result: {
+      owner,
+      sender: subaccountToHex({
+        subaccountOwner: ctx.walletClientAddress,
+        subaccountName: RFQ_TEST_SUBACCOUNT_NAME,
+      }),
+      signer: owner,
+      expires_at_ms: challenge.expiration,
+    },
+  });
 }
 
 export function signRfqChallenge(

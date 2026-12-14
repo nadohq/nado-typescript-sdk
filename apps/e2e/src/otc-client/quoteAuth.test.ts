@@ -1,11 +1,11 @@
 import { buildOtcRfqSubscriptionMessage } from '@nadohq/otc-client';
-import { addDecimals, subaccountToHex } from '@nadohq/shared';
+import { addDecimals } from '@nadohq/shared';
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import { debugPrint } from '../utils/debugPrint';
 import {
+  assertRfqSocketAuthenticated,
   openAuthenticatingRfqSocket,
-  RFQ_TEST_SUBACCOUNT_NAME,
   signRfqChallenge,
 } from '../utils/rfqSocket';
 import { createTestContext } from '../utils/runWithContext';
@@ -29,21 +29,7 @@ void describe(
     void test('authenticates the owner with the socket challenge', async () => {
       const { socket, challenge } = await openAuthenticatingRfqSocket(ctx, 1);
       try {
-        const ack = await socket.ack(1);
-        debugPrint('RFQ authenticate ack', ack);
-        const owner = ctx.walletClientAddress.toLowerCase();
-        assert.deepEqual(ack, {
-          id: 1,
-          result: {
-            owner,
-            sender: subaccountToHex({
-              subaccountOwner: ctx.walletClientAddress,
-              subaccountName: RFQ_TEST_SUBACCOUNT_NAME,
-            }),
-            signer: owner,
-            expires_at_ms: challenge.expiration,
-          },
-        });
+        await assertRfqSocketAuthenticated(ctx, socket, 1, challenge);
       } finally {
         socket.close();
       }
@@ -52,7 +38,7 @@ void describe(
     void test('keeps the socket usable after a repeated authenticate', async () => {
       const { socket, challenge } = await openAuthenticatingRfqSocket(ctx, 1);
       try {
-        assert.equal((await socket.ack(1)).error, undefined);
+        await assertRfqSocketAuthenticated(ctx, socket, 1, challenge);
         socket.send(await signRfqChallenge(ctx, 2, challenge));
 
         const repeated = await socket.ack(2);

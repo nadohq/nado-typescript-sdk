@@ -37,10 +37,24 @@ to poll with. Read it with the `dealId` and digest kept from before, after `retr
 `execute` sends the order once and nothing in the client resends it. No `recovery_action`
 authorizes resending a signed order.
 
+A redirect is not followed either, since following one sends the request again: it is refused
+as `malformed_response` (`unexpected_status` from `getAdmission` and `getRfqStatus`). The client
+therefore uses Axios's `http` adapter in Node and its `fetch` adapter in browsers, never XHR,
+which cannot refuse a redirect. A runtime whose `fetch` ignores `redirect: 'manual'` cannot
+either.
+
+A record (HTTP 200) is returned only when its `deal_id` and, on a status read, its
+`taker_digest` are the ones that request was sent with. `getExecutionStatus` without the
+original digest matches no record.
+
 It is also available on a `NadoClient` context.
 
 ```ts
-const result = await nadoClient.context.otcClient.execute({ dealId, taker });
+const result = await nadoClient.context.otcClient.execute({
+  dealId,
+  taker,
+  pricerId,
+});
 ```
 
 ## Private quotes
@@ -153,6 +167,7 @@ ws.onopen = () => {
           {
             type: 'quote',
             productId: 2,
+            pricerId,
             wallet,
             size: '-1000000000000000000',
             sizeUnit: 'base',
