@@ -2,8 +2,6 @@ import {
   buildOtcRfqSubscriptionMessage,
   OtcQuoteStream,
   OtcServerQuoteBatch,
-  OtcServerRfqAck,
-  OtcServerRfqMessage,
 } from '@nadohq/otc-client';
 import { addDecimals } from '@nadohq/shared';
 import assert from 'node:assert/strict';
@@ -14,6 +12,7 @@ import {
   assertNonNegativeInteger,
 } from '../utils/assertions';
 import { debugPrint } from '../utils/debugPrint';
+import { openRfqSocket, RfqSocket } from '../utils/rfqSocket';
 import { createTestContext } from '../utils/runWithContext';
 import {
   TEST_OTC_PRICER_ID,
@@ -22,49 +21,13 @@ import {
 } from '../utils/testConstants';
 import { RunContext } from '../utils/types';
 
-const MESSAGE_TIMEOUT_MS = 10_000;
-
-function isAck(message: OtcServerRfqMessage): message is OtcServerRfqAck {
-  return 'result' in message;
-}
-
 void describe(
   '[otc-client]: RFQ subscription',
   { timeout: TEST_TIMEOUTS.DEFAULT },
   () => {
     let ctx: RunContext;
-    let ws: WebSocket;
+    let socket: RfqSocket;
     let stream: OtcQuoteStream;
-    const inbox: OtcServerRfqMessage[] = [];
-    const waiters: Array<(message: OtcServerRfqMessage) => void> = [];
-
-    function nextMessage(): Promise<OtcServerRfqMessage> {
-      const queued = inbox.shift();
-      if (queued) {
-        return Promise.resolve(queued);
-      }
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error('timed out waiting for RFQ message')),
-          MESSAGE_TIMEOUT_MS,
-        );
-        waiters.push((message) => {
-          clearTimeout(timer);
-          resolve(message);
-        });
-      });
-    }
-
-    async function nextMessageOfKind<T extends OtcServerRfqMessage>(
-      predicate: (message: OtcServerRfqMessage) => message is T,
-    ): Promise<T> {
-      for (;;) {
-        const message = await nextMessage();
-        if (predicate(message)) {
-          return message;
-        }
-      }
-    }
 
     before(async () => {
       ctx = createTestContext();
@@ -77,39 +40,23 @@ void describe(
         sizeUnit: 'base',
       };
 
-      ws = new WebSocket(ctx.endpoints.otcRfqWs);
-      ws.onmessage = (event) => {
-        const message = JSON.parse(String(event.data)) as OtcServerRfqMessage;
-        const waiter = waiters.shift();
-        if (waiter) {
-          waiter(message);
-        } else {
-          inbox.push(message);
-        }
-      };
-      await new Promise<void>((resolve, reject) => {
-        ws.onopen = () => resolve();
-        ws.onerror = () => reject(new Error('RFQ socket failed to open'));
-      });
+      socket = await openRfqSocket(ctx.endpoints.otcRfqWs);
     });
 
     after(() => {
-      ws?.close();
+      socket?.close();
     });
 
     void test('acks a subscribe and streams a quote batch', async () => {
-      ws.send(
-        JSON.stringify(
-          buildOtcRfqSubscriptionMessage('subscribe', {
-            id: 1,
-            streams: [stream],
-          }),
-        ),
+      socket.send(
+        buildOtcRfqSubscriptionMessage('subscribe', {
+          id: 1,
+          streams: [stream],
+        }),
       );
 
-      const ack = await nextMessageOfKind(isAck);
+      const ack = await socket.ack(1);
       debugPrint('RFQ subscribe ack', ack);
-      assert.equal(ack.id, 1);
       assert.equal(ack.result, null);
 
       // A route with no live pricer rejects the subscribe with a string error and sends no quotes
@@ -118,7 +65,7 @@ void describe(
         return;
       }
 
-      const batch = await nextMessageOfKind(
+      const batch = await socket.next(
         (m): m is OtcServerQuoteBatch =>
           'type' in m && m.type === 'quote_batch',
       );
@@ -144,32 +91,26 @@ void describe(
     });
 
     void test('acks an unsubscribe with the same stream', async () => {
-      ws.send(
-        JSON.stringify(
-          buildOtcRfqSubscriptionMessage('unsubscribe', {
-            id: 2,
-            streams: [stream],
-          }),
-        ),
+      socket.send(
+        buildOtcRfqSubscriptionMessage('unsubscribe', {
+          id: 2,
+          streams: [stream],
+        }),
       );
 
-      const ack = await nextMessageOfKind(
-        (m): m is OtcServerRfqAck => isAck(m) && m.id === 2,
-      );
+      const ack = await socket.ack(2);
       debugPrint('RFQ unsubscribe ack', ack);
       assert.equal(ack.result, null);
       assertNonNegativeInteger(ack.id, 'ack.id');
     });
 
-    void test('rejects an unknown method with a string error', async () => {
-      ws.send(JSON.stringify({ method: 'ping', id: 3 }));
+    void test('rejects an unknown method as an invalid request', async () => {
+      socket.send({ method: 'ping', id: 3 });
 
-      const ack = await nextMessageOfKind(
-        (m): m is OtcServerRfqAck => isAck(m) && m.id === 3,
-      );
+      const ack = await socket.ack(3);
       debugPrint('RFQ bad method ack', ack);
-      assertNonEmptyString(ack.error, 'ack.error');
-      assert.match(String(ack.error), /subscribe/);
+      assert.equal(ack.result, null);
+      assert.equal(ack.error, 'invalid_request');
     });
   },
 );

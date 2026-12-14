@@ -40,8 +40,8 @@ const result = await nadoClient.context.otcClient.execute({ dealId, taker });
 
 ## Private quotes
 
-Quotes keyed by an owner address need an authenticated socket while `owner_auth_enabled` is on.
-Quotes keyed by the public wallet `0xfffffffffffffffffffffffffffffffffffffffe` never do.
+Quotes keyed by an owner address need a socket authenticated for that owner. Quotes keyed by
+the public wallet `0xfffffffffffffffffffffffffffffffffffffffe` never do.
 
 Open the socket with an explicit mode. `auth=typed` sockets receive one `auth_challenge` frame
 as soon as they open; `auth=public` sockets read public quotes only. Neither mode uses cookies.
@@ -90,19 +90,27 @@ ws.onmessage = async (event) => {
 signature only lets that one socket read the owner's quotes. It cannot place or authorize trades.
 
 - `signer` is `'linkedSigner'` or `'wallet'`, and `signerAddress` is the address the caller
-  expects to sign. There is no fallback: a removed or replaced linked signer throws
-  `OtcQuoteAuthError` (`signer_unavailable`, `signer_mismatch`) instead of prompting the wallet.
-- The challenge is checked before signing: a 32-byte hex nonce and a numeric expiration one hour
-  after the socket opened, within 120 seconds of clock difference. Anything else throws
-  `OtcQuoteAuthError` (`invalid_challenge`, `challenge_expiration_out_of_range`).
+  expects to sign. There is no default and no fallback: an unnamed signer, or a removed or
+  replaced linked signer, throws `OtcQuoteAuthError` (`invalid_signer`, `signer_unavailable`,
+  `signer_mismatch`) instead of prompting the wallet.
+- The owner must be a real address. The zero address and the public wallet throw
+  `invalid_sender`.
+- The challenge is checked before signing: exactly `type`, a 32-byte hex `nonce` and a numeric
+  `expiration` one hour ahead, within 120 seconds either way. Anything else, including an extra
+  field, throws `OtcQuoteAuthError` (`invalid_challenge`, `challenge_expiration_out_of_range`).
+- The signature must be 65 bytes with a recovery value of 0, 1, 27 or 28. A contract wallet's
+  wrapped signature throws `invalid_signature`.
 - Authenticate once per socket, within 120 seconds of opening it and before any `subscribe`. A
   rejection has `result: null` and an `error` such as `auth_invalid`, `auth_unavailable` or
   `already_authenticated`, after which the service closes the socket. The service closes with
   policy code 1008 and reason `auth_expired` or `auth_revoked` when the authentication ends.
 - A reconnect gets a new challenge. A signature is never valid on another socket.
 
-To sign elsewhere, use `validateOtcAuthChallenge`, `getOtcQuoteAuthTypedData` and
-`buildOtcQuoteAuthMessage`.
+To sign elsewhere, use `validateOtcAuthChallenge`, `validateOtcQuoteAuthSender`,
+`getOtcQuoteAuthTypedData` and `buildOtcQuoteAuthMessage`.
+
+`buildOtcRfqWsUrl` takes a URL without a query or fragment and an optional `builderId` in the
+`u16` range; anything else throws `invalid_ws_url` or `invalid_builder_id`.
 
 ### Cookie login (deprecated)
 
@@ -113,7 +121,7 @@ retires `/v1/auth/*`.
 
 ## Quotes
 
-`subscribe` and `unsubscribe` are the only RFQ methods. Pass `streams`, 1–100 entries applied
+`subscribe` and `unsubscribe` manage quote streams. Pass `streams`, 1–100 entries applied
 atomically; the service rejects a singular `stream`. `unsubscribe` repeats the same stream
 fields. `wallet` is a 20-byte address.
 Socket messages use the server types directly.

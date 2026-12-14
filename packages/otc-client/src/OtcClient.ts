@@ -5,11 +5,13 @@ import {
   WalletNotProvidedError,
 } from '@nadohq/shared';
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
+import { isAddress, isAddressEqual } from 'viem';
 import {
   buildOtcQuoteAuthMessage,
   getOtcQuoteAuthTypedData,
   OtcQuoteAuthError,
   validateOtcAuthChallenge,
+  validateOtcQuoteAuthSender,
 } from './quoteAuth';
 import { buildOtcSiweMessage } from './siweMessage';
 import {
@@ -82,14 +84,17 @@ export class OtcClient {
    * send on that same socket. The signature only lets that socket read the subaccount owner's
    * quotes; it cannot place or authorize trades.
    *
-   * The caller names the signer and the address it expects. A missing linked signer is an
+   * The caller names the signer and the address it expects. An unnamed or missing signer is an
    * error, never a fallback to the wallet, so this cannot raise an unexpected wallet prompt.
    *
-   * @throws {OtcQuoteAuthError} Before signing, when the signer or the challenge is not as expected
+   * @throws {OtcQuoteAuthError} Before signing, when the signer, the owner or the challenge is not as expected; after it, when the signer returned a signature the service does not accept
    */
   async signQuoteAuth(
     params: OtcSignQuoteAuthParams,
   ): Promise<OtcServerRfqAuthenticateRequest> {
+    if (params.signer !== 'linkedSigner' && params.signer !== 'wallet') {
+      throw new OtcQuoteAuthError('invalid_signer');
+    }
     const signer =
       params.signer === 'linkedSigner'
         ? this.opts.linkedSignerWalletClient
@@ -98,19 +103,24 @@ export class OtcClient {
       throw new OtcQuoteAuthError('signer_unavailable');
     }
     if (
-      signer.account.address.toLowerCase() !==
-      params.signerAddress.toLowerCase()
+      !isAddress(params.signerAddress, { strict: false }) ||
+      !isAddressEqual(signer.account.address, params.signerAddress)
     ) {
       throw new OtcQuoteAuthError('signer_mismatch');
     }
+    if (!isAddress(params.subaccountOwner, { strict: false })) {
+      throw new OtcQuoteAuthError('invalid_sender');
+    }
+    const sender = validateOtcQuoteAuthSender(
+      subaccountToHex({
+        subaccountOwner: params.subaccountOwner,
+        subaccountName: params.subaccountName,
+      }),
+    );
     const { nonce, expiration } = validateOtcAuthChallenge(
       params.challenge,
       Date.now(),
     );
-    const sender = subaccountToHex({
-      subaccountOwner: params.subaccountOwner,
-      subaccountName: params.subaccountName,
-    });
     const signature = await signer.signTypedData(
       getOtcQuoteAuthTypedData({
         chainId: params.chainId,

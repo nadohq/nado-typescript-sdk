@@ -17,12 +17,15 @@ import {
   buildOtcRfqWsUrl,
   getOtcQuoteAuthTypedData,
   OTC_QUOTE_AUTH_CLOCK_SKEW_MS,
-  OTC_QUOTE_AUTH_SIGN_IN_WINDOW_MS,
   OTC_QUOTE_AUTH_TTL_MS,
   OtcQuoteAuthError,
   validateOtcAuthChallenge,
 } from './quoteAuth';
-import { OtcSignQuoteAuthParams } from './types/clientTypes';
+import {
+  OtcQuoteAuthMessageParams,
+  OtcQuoteAuthSigner,
+  OtcSignQuoteAuthParams,
+} from './types/clientTypes';
 
 // Same bytes as the OTC service's otc/tests/fixtures/quote-auth-golden.json. The signer is a
 // delegated key, distinct from the sender's owner.
@@ -45,6 +48,8 @@ const fixture = jest.requireActual<QuoteAuthFixture>(
 );
 
 const OWNER = '0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266';
+const PUBLIC_WALLET = '0xfffffffffffffffffffffffffffffffffffffffe';
+const ZERO_OWNER = `0x${'00'.repeat(20)}`;
 const OPENED_AT_MS = fixture.message.expiration - OTC_QUOTE_AUTH_TTL_MS;
 const challenge = {
   type: 'auth_challenge',
@@ -180,6 +185,79 @@ describe('OtcClient.signQuoteAuth', () => {
     expect(replacedSign).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['an absent selector', undefined],
+    ['an unknown selector', 'owner'],
+  ])('refuses %s without invoking either signer', async (_name, selector) => {
+    jest.spyOn(Date, 'now').mockReturnValue(OPENED_AT_MS);
+    const walletSign = jest.spyOn(fixtureSigner, 'signTypedData');
+    const linkedSign = jest.spyOn(ownerWallet, 'signTypedData');
+    const client = new OtcClient({
+      url: 'https://otc.invalid',
+      walletClient: fixtureSigner,
+      linkedSignerWalletClient: ownerWallet,
+    });
+
+    await expect(
+      client.signQuoteAuth(
+        signParams({ signer: selector as OtcQuoteAuthSigner }),
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_signer' });
+    expect(walletSign).not.toHaveBeenCalled();
+    expect(linkedSign).not.toHaveBeenCalled();
+  });
+
+  it('refuses a malformed expected signer address', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(OPENED_AT_MS);
+    const sign = jest.spyOn(fixtureSigner, 'signTypedData');
+    const client = new OtcClient({
+      url: 'https://otc.invalid',
+      linkedSignerWalletClient: fixtureSigner,
+    });
+
+    await expect(
+      client.signQuoteAuth(
+        signParams({ signerAddress: fixture.signer.slice(0, -1) }),
+      ),
+    ).rejects.toMatchObject({ code: 'signer_mismatch' });
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the zero owner', ZERO_OWNER],
+    ['the public quote wallet', PUBLIC_WALLET],
+    ['a 19-byte owner', OWNER.slice(0, -2)],
+    ['a non-hex owner', 'vitalik.eth'],
+  ])('refuses %s before signing', async (_name, subaccountOwner) => {
+    jest.spyOn(Date, 'now').mockReturnValue(OPENED_AT_MS);
+    const sign = jest.spyOn(fixtureSigner, 'signTypedData');
+    const client = new OtcClient({
+      url: 'https://otc.invalid',
+      linkedSignerWalletClient: fixtureSigner,
+    });
+
+    await expect(
+      client.signQuoteAuth(signParams({ subaccountOwner })),
+    ).rejects.toMatchObject({ code: 'invalid_sender' });
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('refuses a signature the service would not accept', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(OPENED_AT_MS);
+    // A contract wallet's wrapped signature is longer than 65 bytes
+    jest
+      .spyOn(fixtureSigner, 'signTypedData')
+      .mockResolvedValue(`${fixture.signature}00`);
+    const client = new OtcClient({
+      url: 'https://otc.invalid',
+      linkedSignerWalletClient: fixtureSigner,
+    });
+
+    await expect(client.signQuoteAuth(signParams())).rejects.toMatchObject({
+      code: 'invalid_signature',
+    });
+  });
+
   it('refuses a bad challenge before signing', async () => {
     jest.spyOn(Date, 'now').mockReturnValue(OPENED_AT_MS);
     const sign = jest.spyOn(fixtureSigner, 'signTypedData');
@@ -203,10 +281,10 @@ describe('OtcClient.signQuoteAuth', () => {
 });
 
 describe('validateOtcAuthChallenge', () => {
-  it('returns only the challenge fields', () => {
-    expect(
-      validateOtcAuthChallenge({ ...challenge, domain: 'x' }, OPENED_AT_MS),
-    ).toEqual(challenge);
+  it('returns the challenge', () => {
+    expect(validateOtcAuthChallenge(challenge, OPENED_AT_MS)).toEqual(
+      challenge,
+    );
   });
 
   it.each([
@@ -214,6 +292,8 @@ describe('validateOtcAuthChallenge', () => {
     ['a string', JSON.stringify(challenge)],
     ['another frame type', { ...challenge, type: 'quote_batch' }],
     ['a missing nonce', { type: challenge.type, expiration: 1 }],
+    ['a server-supplied extra field', { ...challenge, domain: 'x' }],
+    ['a 63-digit nonce', { ...challenge, nonce: challenge.nonce.slice(0, -1) }],
     ['a 31-byte nonce', { ...challenge, nonce: challenge.nonce.slice(0, -2) }],
     ['a 33-byte nonce', { ...challenge, nonce: `${challenge.nonce}00` }],
     ['an unprefixed nonce', { ...challenge, nonce: challenge.nonce.slice(2) }],
@@ -231,23 +311,19 @@ describe('validateOtcAuthChallenge', () => {
     );
   });
 
-  it('accepts the lifetime up to the clock skew ahead', () => {
-    const nowMs = OPENED_AT_MS - OTC_QUOTE_AUTH_CLOCK_SKEW_MS;
-    expect(validateOtcAuthChallenge(challenge, nowMs)).toEqual(challenge);
-    expectAuthError(
-      () => validateOtcAuthChallenge(challenge, nowMs - 1),
-      'challenge_expiration_out_of_range',
-    );
+  it('accepts the one-hour lifetime within the clock skew either way', () => {
+    const early = OPENED_AT_MS - OTC_QUOTE_AUTH_CLOCK_SKEW_MS;
+    const late = OPENED_AT_MS + OTC_QUOTE_AUTH_CLOCK_SKEW_MS;
+    expect(validateOtcAuthChallenge(challenge, early)).toEqual(challenge);
+    expect(validateOtcAuthChallenge(challenge, late)).toEqual(challenge);
   });
 
-  it('accepts a challenge until the sign-in window and clock skew have passed', () => {
-    const nowMs =
-      OPENED_AT_MS +
-      OTC_QUOTE_AUTH_SIGN_IN_WINDOW_MS +
-      OTC_QUOTE_AUTH_CLOCK_SKEW_MS;
-    expect(validateOtcAuthChallenge(challenge, nowMs)).toEqual(challenge);
+  it.each([
+    ['ahead', OPENED_AT_MS - OTC_QUOTE_AUTH_CLOCK_SKEW_MS - 1],
+    ['behind', OPENED_AT_MS + OTC_QUOTE_AUTH_CLOCK_SKEW_MS + 1],
+  ])('rejects a lifetime 1 ms past the skew %s', (_name, nowMs) => {
     expectAuthError(
-      () => validateOtcAuthChallenge(challenge, nowMs + 1),
+      () => validateOtcAuthChallenge(challenge, nowMs),
       'challenge_expiration_out_of_range',
     );
   });
@@ -270,6 +346,73 @@ describe('buildOtcQuoteAuthMessage', () => {
   });
 });
 
+describe('buildOtcQuoteAuthMessage refusals', () => {
+  const params: OtcQuoteAuthMessageParams = {
+    id: 3,
+    ...fixture.message,
+    signature: fixture.signature,
+  };
+  const rs = fixture.signature.slice(0, -2);
+
+  it.each(['00', '01', '1b', '1c'])('accepts recovery value 0x%s', (v) => {
+    const signature = `${rs}${v}` as Hex;
+    expect(buildOtcQuoteAuthMessage({ ...params, signature }).signature).toBe(
+      signature,
+    );
+  });
+
+  it.each([
+    ['a 64-byte signature', rs, 'invalid_signature'],
+    ['a 66-byte signature', `${fixture.signature}00`, 'invalid_signature'],
+    ['recovery value 2', `${rs}02`, 'invalid_signature'],
+    ['recovery value 29', `${rs}1d`, 'invalid_signature'],
+    ['a non-hex signature', `0x${'zz'.repeat(65)}`, 'invalid_signature'],
+  ] as const)('rejects %s', (_name, signature, code) => {
+    expectAuthError(
+      () =>
+        buildOtcQuoteAuthMessage({ ...params, signature: signature as Hex }),
+      code,
+    );
+  });
+
+  it.each([
+    [
+      'a 63-digit sender',
+      { sender: params.sender.slice(0, -1) },
+      'invalid_sender',
+    ],
+    [
+      'a zero-owner sender',
+      { sender: `0x${'00'.repeat(32)}` },
+      'invalid_sender',
+    ],
+    [
+      'a public-wallet sender',
+      { sender: `${PUBLIC_WALLET}${'00'.repeat(12)}` },
+      'invalid_sender',
+    ],
+    [
+      'a 63-digit nonce',
+      { nonce: params.nonce.slice(0, -1) },
+      'invalid_challenge',
+    ],
+    [
+      'a string expiration',
+      { expiration: '1800003600000' },
+      'invalid_challenge',
+    ],
+  ] as const)('rejects %s', (_name, override, code) => {
+    expectAuthError(
+      () =>
+        buildOtcQuoteAuthMessage({
+          ...params,
+          ...(override as Partial<OtcQuoteAuthMessageParams>),
+        }),
+      code,
+    );
+  });
+});
+
 describe('buildOtcRfqWsUrl', () => {
   const url = 'wss://otc.test.nado-backend.xyz/v1/rfqs/ws';
 
@@ -279,9 +422,44 @@ describe('buildOtcRfqWsUrl', () => {
     );
   });
 
-  it('omits an absent builder', () => {
+  it('omits an absent or zero builder', () => {
     expect(buildOtcRfqWsUrl({ url, authMode: 'public' })).toBe(
       `${url}?auth=public`,
+    );
+    expect(buildOtcRfqWsUrl({ url, authMode: 'public', builderId: 0 })).toBe(
+      `${url}?auth=public`,
+    );
+  });
+
+  it('accepts the largest u16 builder', () => {
+    expect(buildOtcRfqWsUrl({ url, authMode: 'typed', builderId: 65535 })).toBe(
+      `${url}?auth=typed&builder_id=65535`,
+    );
+  });
+
+  it.each([-1, 65536, 1.5, Number.NaN, '7'])(
+    'rejects builder %p',
+    (builderId) => {
+      expectAuthError(
+        () =>
+          buildOtcRfqWsUrl({
+            url,
+            authMode: 'typed',
+            builderId: builderId as number,
+          }),
+        'invalid_builder_id',
+      );
+    },
+  );
+
+  it.each([
+    ['an existing query', `${url}?builder_id=7`, 'typed'],
+    ['a fragment', `${url}#x`, 'typed'],
+    ['an unknown mode', url, 'cookie'],
+  ])('rejects %s', (_name, input, authMode) => {
+    expectAuthError(
+      () => buildOtcRfqWsUrl({ url: input, authMode: authMode as 'typed' }),
+      'invalid_ws_url',
     );
   });
 });
