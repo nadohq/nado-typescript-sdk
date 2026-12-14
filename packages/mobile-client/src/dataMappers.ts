@@ -1555,7 +1555,7 @@ export function mapMobileSocialFeedDrawing(
 }
 
 /**
- * Maps a nonrecursive root preview, retaining nullable position visibility.
+ * Maps a nonrecursive root/source preview, retaining its creation time and nullable position visibility.
  * @param server - Service payload with its original wire fields.
  * @returns A nonrecursive preview with a nullable position and notional retained as an x18 BigNumber.
  */
@@ -1565,6 +1565,7 @@ export function mapMobileSocialFeedCompactCard(
   return {
     id: server.id,
     author: mapMobileSocialFeedAuthor(server.author),
+    createdAtMs: server.created_at_ms,
     textExcerpt: server.text_excerpt,
     position:
       server.position === null

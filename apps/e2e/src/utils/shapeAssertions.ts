@@ -23,6 +23,8 @@ import { INDEXER_EVENT_TYPES } from '@nadohq/indexer-client';
 import type {
   MobileFollowSummary,
   MobileIdentitySummary,
+  MobileSocialFeedCompactCard,
+  MobileSocialFeedItem,
 } from '@nadohq/mobile-client';
 import { MOBILE_FOLLOWED_BY_PREVIEW_LIMIT } from '@nadohq/mobile-client';
 import type {
@@ -659,6 +661,60 @@ export function assertMobileFollowSummaryShape(
     summary.followedBy.length <= MOBILE_FOLLOWED_BY_PREVIEW_LIMIT,
     `${label}.followedBy should respect the fixed preview limit of ${MOBILE_FOLLOWED_BY_PREVIEW_LIMIT}`,
   );
+}
+
+/**
+ * Validates the required creation timestamp on an original-object summary, including summaries with no
+ * position. The timestamp belongs to the summarized root object and stays in Unix milliseconds.
+ */
+export function assertMobileSocialFeedCompactCardTimestamp(
+  card: MobileSocialFeedCompactCard,
+  label: string,
+): void {
+  assertNonNegativeInteger(card.createdAtMs, `${label}.createdAtMs`);
+}
+
+/**
+ * Validates original-object timestamps on standalone replies, public Tips, and comment previews.
+ * A preview reply summarizes its own thread root.
+ */
+export function assertMobileSocialFeedOriginalTimestamps(
+  item: MobileSocialFeedItem,
+  label: string,
+): void {
+  if (item.kind === 'reply') {
+    assertMobileSocialFeedCompactCardTimestamp(
+      item.original,
+      `${label}.original`,
+    );
+    return;
+  }
+  if (item.kind === 'trade_row') return;
+  if (item.kind === 'tip' && item.original !== null) {
+    assertMobileSocialFeedCompactCardTimestamp(
+      item.original,
+      `${label}.original`,
+    );
+  }
+  for (const [index, reply] of item.commentPreview.items.entries()) {
+    const replyLabel = `${label}.commentPreview.items[${index}]`;
+    assertMobileSocialFeedCompactCardTimestamp(
+      reply.original,
+      `${replyLabel}.original`,
+    );
+    assert.equal(
+      reply.original.id,
+      reply.rootItemId,
+      `${replyLabel}.original.id should identify the root item`,
+    );
+    if (reply.rootItemId === item.id) {
+      assert.equal(
+        reply.original.createdAtMs,
+        item.createdAtMs,
+        `${replyLabel}.original.createdAtMs should match the root creation time`,
+      );
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

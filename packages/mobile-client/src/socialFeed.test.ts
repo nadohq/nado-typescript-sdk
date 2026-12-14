@@ -385,6 +385,7 @@ describe('[mobile-client]: social feed transport', () => {
     });
     expect(requests[3].body).toEqual({
       type: 'profile_feed',
+      include_tips: true,
       subaccount: subaccountToHex(subaccount),
     });
   });
