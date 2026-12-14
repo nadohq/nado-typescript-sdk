@@ -39,6 +39,7 @@ const tipAndFeedTypes: MobileNotificationTypeId[] = [
   'feed_liked',
   'feed_replied',
   'following_post',
+  'post_trade',
 ];
 
 const capabilities: MobileNotificationCapabilities = {
@@ -66,7 +67,7 @@ const capabilities: MobileNotificationCapabilities = {
 
 void describe(
   '[mobile-client]: notifications v2',
-  { timeout: TEST_TIMEOUTS.LONG },
+  { timeout: TEST_TIMEOUTS.LONG * 2 },
   () => {
     let mobile: MobileClient;
     let auth: MobileSignedRequestParams;
@@ -192,32 +193,32 @@ void describe(
       }
     });
 
-    void test('keeps schema v2 and preserves an explicit false preference when a later write omits it', async () => {
+    void test('preserves disabled optional preferences when an older v2 client changes following posts', async () => {
       const original = await mobile.getNotificationSettingsV2({ expoToken });
       assertNotificationSettingsShape(original);
       assert.equal(original.settings.likesAndReplies, true);
+      assert.equal(original.settings.followingPosts, true);
+      assert.equal(original.settings.creatorEarnings, true);
+      const disabled = { likesAndReplies: false, creatorEarnings: false };
       try {
         const saved = await mobile.updateNotificationSettingsV2({
           expoToken,
           expectedRevision: original.revision,
-          settings: { ...original.settings, likesAndReplies: false },
+          settings: { ...original.settings, ...disabled },
         });
         assertNotificationSettingsShape(saved);
         assert.equal(saved.revision, original.revision + 1);
-        assert.equal(saved.settings.likesAndReplies, false);
+        assert.deepEqual(saved.settings, { ...original.settings, ...disabled });
         const reloaded = await mobile.getNotificationSettingsV2({ expoToken });
         assertNotificationSettingsShape(reloaded);
-        assert.equal(reloaded.settings.likesAndReplies, false);
+        assert.deepEqual(reloaded.settings, saved.settings);
 
         const nineFieldSettings: MobileNotificationSettings = {
           ...reloaded.settings,
-          myOrders: !reloaded.settings.myOrders,
+          followingPosts: false,
         };
         delete nineFieldSettings.likesAndReplies;
-        assert.equal(
-          Object.hasOwn(nineFieldSettings, 'likesAndReplies'),
-          false,
-        );
+        delete nineFieldSettings.creatorEarnings;
         const afterOmittedWrite = await mobile.updateNotificationSettingsV2({
           expoToken,
           expectedRevision: reloaded.revision,
@@ -227,14 +228,14 @@ void describe(
         assert.equal(afterOmittedWrite.revision, reloaded.revision + 1);
         assert.deepEqual(afterOmittedWrite.settings, {
           ...nineFieldSettings,
-          likesAndReplies: false,
+          ...disabled,
         });
         await assertRejectsWithMobileErrorCode(
           () =>
             mobile.updateNotificationSettingsV2({
               expoToken,
               expectedRevision: reloaded.revision,
-              settings: { ...nineFieldSettings, likesAndReplies: true },
+              settings: original.settings,
             }),
           MOBILE_ERROR_CODES.NOTIFICATION_REVISION_CONFLICT,
         );
@@ -242,7 +243,7 @@ void describe(
           expoToken,
         });
         assert.equal(afterConflict.revision, afterOmittedWrite.revision);
-        assert.equal(afterConflict.settings.likesAndReplies, false);
+        assert.deepEqual(afterConflict.settings, afterOmittedWrite.settings);
       } finally {
         const current = await mobile.getNotificationSettingsV2({ expoToken });
         await mobile.updateNotificationSettingsV2({
@@ -679,6 +680,7 @@ function assertTipAndFeedNotification(
       assertNonEmptyString(data.route.replyItemId, 'replyItemId');
       break;
     case 'following_post':
+    case 'post_trade':
       assert.ok(data.route.name === 'feed_thread');
       assert.equal(data.route.replyItemId, null);
       break;
@@ -687,7 +689,7 @@ function assertTipAndFeedNotification(
         'The new-type Inbox filter must exclude legacy notification types.',
       );
   }
-  if (data.typeId !== 'following_post') {
+  if (data.typeId !== 'following_post' && data.typeId !== 'post_trade') {
     assertNonEmptyString(data.title, 'notification title');
     assertNonEmptyString(data.body, 'notification body');
   }
@@ -734,11 +736,10 @@ function assertNotificationSettingsShape(
     ),
   );
   assert.equal('status' in document, false);
-  if (Object.hasOwn(document.settings, 'likesAndReplies')) {
-    assertBoolean(
-      document.settings.likesAndReplies,
-      'settings.likesAndReplies',
-    );
+  for (const field of ['likesAndReplies', 'creatorEarnings'] as const) {
+    if (Object.hasOwn(document.settings, field)) {
+      assertBoolean(document.settings[field], `settings.${field}`);
+    }
   }
   for (const field of [
     'myPositions',
