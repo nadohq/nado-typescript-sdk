@@ -24,8 +24,8 @@ interface OtcServerExecutionDiagnostics {
   upstream_error_code?: string;
   retryable?: boolean;
   /**
-   * Documented values are `retry_same_request`, `sign_new_order`, `reconcile`, `wait`, and
-   * `none`. Anything else is returned as-is and does not authorize a resend.
+   * Documented values are `sign_new_order`, `reconcile`, `wait`, and `none`. Anything else is
+   * returned as-is. No value authorizes resending a signed order.
    */
   recovery_action?: string;
   retry_after_ms?: number;
@@ -38,6 +38,10 @@ export interface OtcServerExecutionSuccess {
   settlement_id?: string;
 }
 
+/**
+ * A failed execution record (HTTP 200, with `deal_id` and `taker_digest`), or a refusal before
+ * any record was read (any other HTTP status, with neither).
+ */
 export interface OtcServerExecutionFailure extends OtcServerExecutionDiagnostics {
   status: 'failure';
   error: string;
@@ -59,6 +63,24 @@ export type OtcServerExecutionResponse =
   | OtcServerExecutionSuccess
   | OtcServerExecutionFailure
   | OtcServerExecutionPendingResolution;
+
+/** JSON body of `GET /v1/rfqs/status`. A hint for the page; the service decides for itself. */
+export interface OtcServerRfqStatus {
+  public_quotes_enabled: boolean;
+  /** The environment's browser verification switch. */
+  browser_verification_enabled: boolean;
+  /** Whether this client needs a ticket now. False when the switch is off or the client is exempt. */
+  browser_verification_required: boolean;
+  /** The Turnstile sitekey to verify with. Null unless verification is required. */
+  turnstile_sitekey: string | null;
+}
+
+/** JSON body of a successful `POST /v1/admission`. */
+export interface OtcServerAdmission {
+  /** Opaque ticket for the `admit` socket message and the `x-otc-admission` execution header. */
+  ticket: string;
+  expires_at_ms: number;
+}
 
 export interface OtcServerQuoteStream {
   type: 'quote';
@@ -110,9 +132,22 @@ export interface OtcServerRfqAuthenticateRequest {
   signature: string;
 }
 
+/**
+ * Presents a browser verification ticket on an RFQ socket. Where verification is required it
+ * is the socket's first message, before `authenticate` and `subscribe`. Its ack has
+ * `result: null`.
+ */
+export interface OtcServerRfqAdmitRequest {
+  method: 'admit';
+  id: number;
+  /** `ticket` from the admission exchange. */
+  ticket: string;
+}
+
 export type OtcServerRfqRequest =
   | OtcServerRfqSubscriptionRequest
-  | OtcServerRfqAuthenticateRequest;
+  | OtcServerRfqAuthenticateRequest
+  | OtcServerRfqAdmitRequest;
 
 /** One quote inside a `quote_batch`. `available` includes price fields; `unavailable` omits them. */
 export interface OtcServerQuote {

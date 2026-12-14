@@ -1,6 +1,11 @@
-import { OtcQuoteStream, OtcRfqSubscriptionParams } from './types/clientTypes';
+import {
+  OtcQuoteStream,
+  OtcRfqAdmitParams,
+  OtcRfqSubscriptionParams,
+} from './types/clientTypes';
 import {
   OtcServerQuoteStream,
+  OtcServerRfqAdmitRequest,
   OtcServerRfqSubscriptionRequest,
 } from './types/serverTypes';
 
@@ -31,4 +36,15 @@ export function buildOtcRfqSubscriptionMessage<
     id: params.id,
     streams: params.streams.map(toServerStream),
   } as Extract<OtcServerRfqSubscriptionRequest, { method: TMethod }>;
+}
+
+/**
+ * Builds the `admit` message that presents a browser verification ticket on an RFQ socket.
+ * Where verification is required, send it first and wait for its ack (same `id`,
+ * `result: null`, no `error`) before `authenticate` or `subscribe`. Send it once per socket.
+ */
+export function buildOtcRfqAdmitMessage(
+  params: OtcRfqAdmitParams,
+): OtcServerRfqAdmitRequest {
+  return { method: 'admit', id: params.id, ticket: params.ticket };
 }

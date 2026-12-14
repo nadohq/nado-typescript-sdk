@@ -1,6 +1,15 @@
 import { EngineServerPlaceOrderParams } from '@nadohq/engine-client';
 import { Hex } from 'viem';
-import { OtcQuoteSizeUnit } from './serverTypes';
+import { OtcQuoteSizeUnit, OtcServerAdmission } from './serverTypes';
+
+/** For requests that must not wait forever. */
+export interface OtcRequestTimeoutParams {
+  /**
+   * Gives up on the response after this many milliseconds and throws `OtcResponseError`
+   * (`timeout`). Giving up on an `execute` does not cancel it. No limit when omitted.
+   */
+  timeoutMs?: number;
+}
 
 /**
  * Signed Nado order the OTC service settles. An engine `place_order` payload without
@@ -11,17 +20,68 @@ export type OtcServerTakerOrderParams = Omit<
   'id' | 'spot_leverage' | 'borrow_margin'
 >;
 
-export interface OtcExecuteParams {
-  /** Client-generated idempotency key, 1–128 bytes. Kept across retries of this intent. */
+export interface OtcExecuteParams extends OtcRequestTimeoutParams {
+  /** Client-generated idempotency key, 1–128 bytes. Identifies this intent in status reads. */
   dealId: string;
   taker: OtcServerTakerOrderParams;
   /** The route. The service requires it and has no default. */
   pricerId?: string;
+  /**
+   * Browser verification ticket for this one request, sent as the `x-otc-admission` header.
+   * It is never stored on the client or sent with any other request.
+   */
+  admissionTicket?: string;
 }
 
-export interface OtcGetExecutionStatusParams {
+export interface OtcGetExecutionStatusParams extends OtcRequestTimeoutParams {
   dealId: string;
   takerDigest: string;
+}
+
+export interface OtcGetAdmissionParams extends OtcRequestTimeoutParams {
+  /** The Turnstile widget's response token. Single use. */
+  token: string;
+}
+
+/**
+ * Why the admission exchange issued no ticket:
+ * - `invalid_request` (HTTP 400): the token is empty or too long.
+ * - `verification_failed` (HTTP 403): the token was not accepted. Verify again for a new one.
+ * - `rate_limited` (HTTP 429): too many exchanges. Wait `retryAfterMs`.
+ * - `verification_unavailable` (HTTP 503): the service could not check the token.
+ */
+export type OtcAdmissionErrorCode =
+  | 'invalid_request'
+  | 'verification_failed'
+  | 'rate_limited'
+  | 'verification_unavailable';
+
+/**
+ * Outcome of the admission exchange:
+ * - `admitted`: a ticket, valid until `expiresAtMs`.
+ * - `not_required`: this client needs no ticket now. This grants nothing for later.
+ * - `rejected`: no ticket was issued.
+ */
+export type OtcAdmissionResult =
+  | {
+      status: 'admitted';
+      ticket: OtcServerAdmission['ticket'];
+      /** Unix milliseconds. */
+      expiresAtMs: number;
+    }
+  | { status: 'not_required' }
+  | {
+      status: 'rejected';
+      error: OtcAdmissionErrorCode;
+      /** From the `Retry-After` header, when the service sent one. */
+      retryAfterMs?: number;
+    };
+
+/** An `admit` message for an RFQ socket. */
+export interface OtcRfqAdmitParams {
+  id: number;
+  /** `ticket` from {@link OtcAdmissionResult}. */
+  ticket: string;
 }
 
 export interface OtcGetReadyParams {

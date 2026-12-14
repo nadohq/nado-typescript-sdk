@@ -4,6 +4,7 @@ import {
   assertBoolean,
   assertNonEmptyString,
   assertNonNegativeInteger,
+  assertNullableString,
 } from '../utils/assertions';
 import { debugPrint } from '../utils/debugPrint';
 import { delay } from '../utils/delay';
@@ -16,7 +17,7 @@ import {
 import { RunContext } from '../utils/types';
 
 void describe(
-  '[otc-client]: readiness and execution status',
+  '[otc-client]: readiness, browser verification and execution status',
   { timeout: TEST_TIMEOUTS.DEFAULT },
   () => {
     let ctx: RunContext;
@@ -43,6 +44,42 @@ void describe(
       debugPrint('OTC ready (awr)', result);
 
       assertBoolean(result.ready, 'ready');
+    });
+
+    void test('getRfqStatus reports the quote and browser verification switches', async () => {
+      const status = await ctx.otc.getRfqStatus();
+      debugPrint('OTC RFQ status', status);
+
+      assertBoolean(status.public_quotes_enabled, 'public_quotes_enabled');
+      assertBoolean(
+        status.browser_verification_enabled,
+        'browser_verification_enabled',
+      );
+      assertBoolean(
+        status.browser_verification_required,
+        'browser_verification_required',
+      );
+      assertNullableString(status.turnstile_sitekey, 'turnstile_sitekey');
+      assert.equal(
+        status.turnstile_sitekey !== null,
+        status.browser_verification_required,
+      );
+    });
+
+    void test('getAdmission issues no ticket for a token that was never issued', async () => {
+      const { browser_verification_required: isRequired } =
+        await ctx.otc.getRfqStatus();
+
+      const result = await ctx.otc.getAdmission({ token: 'e2e-not-a-token' });
+      debugPrint('OTC admission', result);
+
+      // Where no ticket is needed the token is not even checked
+      assert.deepEqual(
+        result,
+        isRequired
+          ? { status: 'rejected', error: 'verification_failed' }
+          : { status: 'not_required' },
+      );
     });
 
     void test('getExecutionStatus returns a failure body for an unknown deal', async () => {

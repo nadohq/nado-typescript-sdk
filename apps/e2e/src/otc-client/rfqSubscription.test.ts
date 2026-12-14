@@ -1,5 +1,7 @@
 import {
+  buildOtcRfqAdmitMessage,
   buildOtcRfqSubscriptionMessage,
+  buildOtcRfqWsUrl,
   OtcQuoteStream,
   OtcServerQuoteBatch,
 } from '@nadohq/otc-client';
@@ -102,6 +104,32 @@ void describe(
           }),
         );
         assert.deepEqual(await socket.ack(3), { id: 3, result: null });
+      } finally {
+        socket.close();
+      }
+    });
+
+    void test('answers admit by whether browser verification is required', async () => {
+      const { browser_verification_required: isRequired } =
+        await ctx.otc.getRfqStatus();
+      const socket = await openRfqSocket(
+        buildOtcRfqWsUrl({ url: ctx.endpoints.otcRfqWs, authMode: 'public' }),
+      );
+      try {
+        // Well-formed, expired and signed by no key
+        socket.send(
+          buildOtcRfqAdmitMessage({ id: 1, ticket: `v1.1.${'0'.repeat(64)}` }),
+        );
+
+        const ack = await socket.ack(1);
+        debugPrint('RFQ admit ack', ack);
+        // An unneeded admit is acknowledged; a needed one must carry a valid ticket
+        assert.deepEqual(
+          ack,
+          isRequired
+            ? { id: 1, result: null, error: 'browser_verification_required' }
+            : { id: 1, result: null },
+        );
       } finally {
         socket.close();
       }

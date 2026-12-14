@@ -22,6 +22,13 @@ export const OTC_ERROR_CODES = {
   EXECUTION_IN_PROGRESS: 70022,
   /** No execution record for this deal. Settlement is unknown: resolve the position from Nado and never resubmit. */
   EXECUTION_NOT_FOUND: 70023,
+  /**
+   * This `execute` request was refused before it was read, because the browser verification
+   * ticket is missing, expired or not valid for this network. Only returned with HTTP 403. It
+   * proves this request was not accepted, and nothing about an earlier attempt with the same
+   * deal: read that deal's status instead of resubmitting.
+   */
+  BROWSER_VERIFICATION_REQUIRED: 70029,
 
   // *** OTC capacity and timing (701xx) ***
   OTC_CAPACITY_EXCEEDED: 70100,

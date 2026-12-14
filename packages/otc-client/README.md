@@ -1,8 +1,9 @@
 # `@nadohq/otc-client`
 
 HTTP client for the Nado OTC service. Submits an already-signed fill-or-kill taker order,
-reads that execution back, and builds quote subscriptions and quote authentication. No bearer
-token; a wallet client is only needed to read private quotes.
+reads that execution back, builds quote subscriptions and quote authentication, and exchanges
+a browser verification token for a ticket. No bearer token; a wallet client is only needed to
+read private quotes.
 
 The caller opens the quote WebSocket. A quote can prefill a form; `execute` does not
 require one.
@@ -29,8 +30,11 @@ if (result.deal_id && result.taker_digest) {
 }
 ```
 
-A `failure` from admission has no digest, so there is nothing to poll. Poll an in-progress
-failure once it includes `taker_digest`.
+A `failure` refused before a record exists (any non-200 response) has no digest, so that
+response gives nothing to poll. Poll an in-progress failure once it includes `taker_digest`.
+
+`execute` sends the order once and nothing in the client resends it. No `recovery_action`
+authorizes resending a signed order.
 
 It is also available on a `NadoClient` context.
 
@@ -174,7 +178,92 @@ A subscription ack has `result: null` and sets `error` when the server rejected 
 `quote_batch` follows a successful subscribe. `status: 'available'` carries `price_x18`,
 `valid_until_ms`, and `base_size`. `status: 'unavailable'` does not.
 
+## Execution responses
+
 `execute` and `getExecutionStatus` return the JSON body for success, failure, and
-`pending_resolution`, including non-200 admission responses. Branch on `status` and
-`recovery_action`, not the HTTP code. `getReady` reports whether a route's quote and deal
-coverage overlap.
+`pending_resolution`, including non-200 refusals. Branch on `status` and `recovery_action`.
+`getReady` reports whether a route's quote and deal coverage overlap.
+
+The body is checked against its endpoint and HTTP status before it is returned:
+
+- HTTP 200 is an execution record. It carries the request's `deal_id` and a `taker_digest`
+  (the request's own, on a status read) and one of the three statuses.
+- Any other status is a refusal before a record was read: a `failure` with `error` and
+  `error_code`, and no `deal_id` or `taker_digest`.
+- Anything else throws `OtcResponseError` and is never returned as a result:
+
+  | `code` | Meaning |
+  | --- | --- |
+  | `transport` | No HTTP response. |
+  | `timeout` | No response within `timeoutMs`. |
+  | `malformed_response` | Not the documented body for that endpoint and HTTP status, e.g. an HTML page or an unrelated 403. |
+  | `execution_mismatch` | A record for another `deal_id` or `taker_digest`. |
+  | `unexpected_status` | `getRfqStatus` or `getAdmission` got an HTTP status it does not document. |
+
+  The error has `code` and, when there was a response, `httpStatus`. It never carries the
+  request, its headers or the response body.
+
+After `execute` throws, the order may or may not have been accepted. Read the original
+`dealId` and digest with `getExecutionStatus`; do not submit again. A status read that throws
+or returns `EXECUTION_NOT_FOUND` proves nothing about the deal either.
+
+`execute`, `getExecutionStatus`, `getRfqStatus` and `getAdmission` take an optional `timeoutMs`.
+Giving up on an `execute` does not cancel it.
+
+## Browser verification
+
+The service can require browsers to pass a Turnstile check before they read quotes or
+execute. Clients on an approved network are exempt.
+
+```ts
+const status = await otc.getRfqStatus();
+// { public_quotes_enabled, browser_verification_enabled,
+//   browser_verification_required, turnstile_sitekey }
+
+if (status.browser_verification_required) {
+  // Render Turnstile with status.turnstile_sitekey and action 'otc_admission', then:
+  const admission = await otc.getAdmission({ token });
+  if (admission.status === 'admitted') {
+    // admission.ticket, admission.expiresAtMs
+  }
+}
+```
+
+`getAdmission` returns one of:
+
+- `{ status: 'admitted', ticket, expiresAtMs }`.
+- `{ status: 'not_required' }`: no ticket is needed now. This grants nothing for later.
+- `{ status: 'rejected', error, retryAfterMs? }`, where `error` is `invalid_request`,
+  `verification_failed`, `rate_limited` or `verification_unavailable`. A token is single use,
+  so verify again before another exchange.
+
+Present the ticket in two places, and nowhere else:
+
+- **Quote socket.** Where verification is required, `admit` is the first message, before
+  `authenticate` and `subscribe`. Keep the `auth_challenge` a typed socket sends on open, and
+  answer it after the admit ack.
+
+  ```ts
+  ws.send(JSON.stringify(buildOtcRfqAdmitMessage({ id: 1, ticket })));
+  // Ack: { id: 1, result: null }. With `error`, or without a valid ticket within 5 seconds,
+  // the service closes with 1008 `browser_verification_required`.
+  ```
+
+  The service also closes an open socket with that reason when verification becomes required
+  or its ticket expires. An `admit` that was not needed is acknowledged and grants nothing.
+
+- **Execution.** Pass it to that one call:
+
+  ```ts
+  const result = await otc.execute({ dealId, taker, pricerId, admissionTicket: ticket });
+  ```
+
+  It is sent as the `x-otc-admission` header of that request only. The client never stores
+  it, and status reads need none.
+
+Without a valid ticket, `execute` returns the HTTP 403 refusal
+`error_code: OTC_ERROR_CODES.BROWSER_VERIFICATION_REQUIRED` (70029), with
+`recovery_action: 'wait'`. The client returns it only when the response is that complete
+refusal, so it means this request was not accepted. It says nothing about an earlier attempt
+with the same `dealId`: if one may have been sent, read its status. Either way the order is
+not resent; get a new ticket and let the user decide again.

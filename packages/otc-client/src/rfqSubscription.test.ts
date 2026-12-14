@@ -1,5 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
-import { buildOtcRfqSubscriptionMessage } from './rfqSubscription';
+import {
+  buildOtcRfqAdmitMessage,
+  buildOtcRfqSubscriptionMessage,
+} from './rfqSubscription';
 
 const stream = {
   type: 'quote' as const,
@@ -48,5 +51,13 @@ describe('buildOtcRfqSubscriptionMessage', () => {
         },
       ],
     });
+  });
+});
+
+describe('buildOtcRfqAdmitMessage', () => {
+  it('carries the ticket under its request id and nothing else', () => {
+    expect(
+      buildOtcRfqAdmitMessage({ id: 7, ticket: 'v1.1800003600000.mac' }),
+    ).toEqual({ method: 'admit', id: 7, ticket: 'v1.1800003600000.mac' });
   });
 });

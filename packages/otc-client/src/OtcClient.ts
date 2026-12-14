@@ -4,8 +4,9 @@ import {
   WalletClientWithAccount,
   WalletNotProvidedError,
 } from '@nadohq/shared';
-import axios, { AxiosInstance, AxiosResponse } from 'axios';
+import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { isAddress, isAddressEqual } from 'viem';
+import { validateOtcExecutionResponse } from './executionResponse';
 import {
   buildOtcQuoteAuthMessage,
   getOtcQuoteAuthTypedData,
@@ -14,14 +15,19 @@ import {
   validateOtcQuoteAuthRequestId,
   validateOtcQuoteAuthSender,
 } from './quoteAuth';
+import { OtcResponseError } from './responseError';
 import { buildOtcSiweMessage } from './siweMessage';
 import {
+  OtcAdmissionErrorCode,
+  OtcAdmissionResult,
   OtcExecuteParams,
+  OtcGetAdmissionParams,
   OtcGetAuthNonceParams,
   OtcGetExecutionStatusParams,
   OtcGetReadyParams,
   OtcLoginParams,
   OtcReadyResult,
+  OtcRequestTimeoutParams,
   OtcSignQuoteAuthParams,
   OtcVerifyAuthParams,
 } from './types/clientTypes';
@@ -30,7 +36,16 @@ import {
   OtcServerAuthSession,
   OtcServerExecutionResponse,
   OtcServerRfqAuthenticateRequest,
+  OtcServerRfqStatus,
 } from './types/serverTypes';
+
+/** The only HTTP status each admission error is returned with. */
+const ADMISSION_ERROR_BY_HTTP_STATUS: Record<number, OtcAdmissionErrorCode> = {
+  400: 'invalid_request',
+  403: 'verification_failed',
+  429: 'rate_limited',
+  503: 'verification_unavailable',
+};
 
 export interface OtcClientOpts {
   /**
@@ -53,8 +68,12 @@ export interface OtcClientOpts {
  * already-signed taker order. A quote is not required. {@link OtcClient.getExecutionStatus} only reads a deal; it does not
  * start or resume one.
  *
- * Responses are the JSON body as returned, including non-200 admission responses. Branch on
- * `status` and `recovery_action`.
+ * Execution responses are the JSON body as returned, including non-200 refusals, once it is
+ * the shape documented for its endpoint and HTTP status. Branch on `status` and
+ * `recovery_action`. Anything else throws {@link OtcResponseError}. No request is retried.
+ *
+ * {@link OtcClient.getRfqStatus} and {@link OtcClient.getAdmission} serve browser verification.
+ * A ticket is passed to one `execute` call at a time and is never kept by the client.
  */
 export class OtcClient {
   readonly opts: OtcClientOpts;
@@ -200,25 +219,151 @@ export class OtcClient {
   }
 
   /**
-   * Submits a signed taker order. Send this body unchanged on `retry_same_request`.
+   * Reads whether public quotes are on and whether this client must pass browser verification.
+   *
+   * @throws {OtcResponseError} When there is no HTTP 200 response of the documented shape
+   */
+  async getRfqStatus(
+    params: OtcRequestTimeoutParams = {},
+  ): Promise<OtcServerRfqStatus> {
+    const response = await this.request({
+      method: 'get',
+      url: `${this.opts.url}/v1/rfqs/status`,
+      timeout: params.timeoutMs,
+    });
+    if (response.status !== 200) {
+      throw new OtcResponseError('unexpected_status', response.status);
+    }
+    const data = response.data as Partial<OtcServerRfqStatus> | null;
+    const sitekey = data?.turnstile_sitekey;
+    const isRequired = data?.browser_verification_required;
+    if (
+      typeof data !== 'object' ||
+      data === null ||
+      typeof data.public_quotes_enabled !== 'boolean' ||
+      typeof data.browser_verification_enabled !== 'boolean' ||
+      typeof isRequired !== 'boolean' ||
+      // Required only while enabled, and a sitekey exactly when required.
+      (isRequired && !data.browser_verification_enabled) ||
+      (isRequired ? typeof sitekey !== 'string' || !sitekey : sitekey !== null)
+    ) {
+      throw new OtcResponseError('malformed_response', response.status);
+    }
+    return {
+      public_quotes_enabled: data.public_quotes_enabled,
+      browser_verification_enabled: data.browser_verification_enabled,
+      browser_verification_required: isRequired,
+      turnstile_sitekey: sitekey ?? null,
+    };
+  }
+
+  /**
+   * Exchanges a Turnstile token for a browser verification ticket. Present the ticket with
+   * `buildOtcRfqAdmitMessage` on a quote socket and as `admissionTicket` on
+   * {@link OtcClient.execute}. A token is single use: after a rejection, verify again.
+   *
+   * @throws {OtcResponseError} When the response is none of the documented outcomes
+   */
+  async getAdmission(
+    params: OtcGetAdmissionParams,
+  ): Promise<OtcAdmissionResult> {
+    const response = await this.request({
+      method: 'post',
+      url: `${this.opts.url}/v1/admission`,
+      data: { token: params.token },
+      timeout: params.timeoutMs,
+    });
+    if (response.status === 204) {
+      return { status: 'not_required' };
+    }
+    const data =
+      typeof response.data === 'object' && response.data !== null
+        ? (response.data as Record<string, unknown>)
+        : {};
+    if (response.status === 200) {
+      const { ticket, expires_at_ms: expiresAtMs } = data;
+      if (
+        typeof ticket !== 'string' ||
+        !ticket ||
+        typeof expiresAtMs !== 'number' ||
+        !Number.isSafeInteger(expiresAtMs) ||
+        expiresAtMs < 0
+      ) {
+        throw new OtcResponseError('malformed_response', response.status);
+      }
+      return { status: 'admitted', ticket, expiresAtMs };
+    }
+    const error = ADMISSION_ERROR_BY_HTTP_STATUS[response.status];
+    // The same HTTP status with another error is not from the admission exchange, e.g. a
+    // denied address or a service that is not ready.
+    if (!error || data.error !== error) {
+      throw new OtcResponseError('unexpected_status', response.status);
+    }
+    const retryAfter: unknown = response.headers['retry-after'];
+    return {
+      status: 'rejected',
+      error,
+      ...(typeof retryAfter === 'string' && /^\d+$/.test(retryAfter)
+        ? { retryAfterMs: Number(retryAfter) * 1000 }
+        : {}),
+    };
+  }
+
+  /**
+   * Submits a signed taker order, once. Nothing here resends it.
+   *
+   * A returned `failure` with `BROWSER_VERIFICATION_REQUIRED` is the service's complete HTTP 403
+   * refusal of this request, so this request was not accepted. It says nothing about an earlier
+   * attempt with the same `dealId`. After a thrown {@link OtcResponseError} the outcome is
+   * unknown: read the deal with {@link OtcClient.getExecutionStatus} and do not resubmit.
+   *
+   * @throws {OtcResponseError} When there is no response of the documented shape for this deal
    */
   async execute(params: OtcExecuteParams): Promise<OtcServerExecutionResponse> {
-    return this.postExecution('/v1/executor', {
-      deal_id: params.dealId,
-      taker: params.taker,
-      ...(params.pricerId ? { pricer_id: params.pricerId } : {}),
+    const response = await this.request({
+      method: 'post',
+      url: `${this.opts.url}/v1/executor`,
+      data: {
+        deal_id: params.dealId,
+        taker: params.taker,
+        ...(params.pricerId ? { pricer_id: params.pricerId } : {}),
+      },
+      // Only on this request: a ticket in the instance defaults would leak to other routes.
+      headers: params.admissionTicket
+        ? { 'x-otc-admission': params.admissionTicket }
+        : undefined,
+      timeout: params.timeoutMs,
+    });
+    return validateOtcExecutionResponse({
+      endpoint: 'execute',
+      httpStatus: response.status,
+      data: response.data,
+      dealId: params.dealId,
     });
   }
 
   /**
-   * Reads one execution. Use it after a lost response, a refresh, or `wait`.
+   * Reads one execution. Use it after a lost or unusable `execute` response, a refresh, or
+   * `wait`. It needs no browser verification ticket. A failed read proves nothing about the
+   * deal.
+   *
+   * @throws {OtcResponseError} When there is no response of the documented shape for this deal
    */
   async getExecutionStatus(
     params: OtcGetExecutionStatusParams,
   ): Promise<OtcServerExecutionResponse> {
-    return this.postExecution('/v1/executor/status', {
-      deal_id: params.dealId,
-      taker_digest: params.takerDigest,
+    const response = await this.request({
+      method: 'post',
+      url: `${this.opts.url}/v1/executor/status`,
+      data: { deal_id: params.dealId, taker_digest: params.takerDigest },
+      timeout: params.timeoutMs,
+    });
+    return validateOtcExecutionResponse({
+      endpoint: 'status',
+      httpStatus: response.status,
+      data: response.data,
+      dealId: params.dealId,
+      takerDigest: params.takerDigest,
     });
   }
 
@@ -255,14 +400,25 @@ export class OtcClient {
     }
   }
 
-  private async postExecution(
-    path: string,
-    body: unknown,
-  ): Promise<OtcServerExecutionResponse> {
-    const response = await this.axiosInstance.post(
-      `${this.opts.url}${path}`,
-      body,
-    );
-    return response.data as OtcServerExecutionResponse;
+  /**
+   * Sends one request. A request that got no HTTP response throws without the Axios error,
+   * which holds the request's headers and body.
+   */
+  private async request(
+    config: AxiosRequestConfig,
+  ): Promise<AxiosResponse<unknown>> {
+    try {
+      return await this.axiosInstance.request<unknown>(config);
+    } catch (error) {
+      if (!axios.isAxiosError(error)) {
+        throw error;
+      }
+      throw new OtcResponseError(
+        // Axios reports its own timeout as an aborted connection.
+        error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
+          ? 'timeout'
+          : 'transport',
+      );
+    }
   }
 }
