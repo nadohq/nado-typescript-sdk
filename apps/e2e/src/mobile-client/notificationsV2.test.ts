@@ -38,8 +38,6 @@ const tipAndFeedTypes: MobileNotificationTypeId[] = [
   'tip_replied',
   'feed_liked',
   'feed_replied',
-  'following_post',
-  'post_trade',
 ];
 
 const capabilities: MobileNotificationCapabilities = {
@@ -193,42 +191,40 @@ void describe(
       }
     });
 
-    void test('preserves disabled optional preferences when an older v2 client changes following posts', async () => {
+    void test('keeps likes and replies disabled when a following posts update omits that preference', async () => {
       const original = await mobile.getNotificationSettingsV2({ expoToken });
       assertNotificationSettingsShape(original);
       assert.equal(original.settings.likesAndReplies, true);
       assert.equal(original.settings.followingPosts, true);
-      assert.equal(original.settings.creatorEarnings, true);
-      const disabled = { likesAndReplies: false, creatorEarnings: false };
+      const changed = { ...original.settings, likesAndReplies: false };
       try {
         const saved = await mobile.updateNotificationSettingsV2({
           expoToken,
           expectedRevision: original.revision,
-          settings: { ...original.settings, ...disabled },
+          settings: changed,
         });
         assertNotificationSettingsShape(saved);
         assert.equal(saved.revision, original.revision + 1);
-        assert.deepEqual(saved.settings, { ...original.settings, ...disabled });
+        assert.deepEqual(saved.settings, changed);
         const reloaded = await mobile.getNotificationSettingsV2({ expoToken });
         assertNotificationSettingsShape(reloaded);
         assert.deepEqual(reloaded.settings, saved.settings);
 
-        const nineFieldSettings: MobileNotificationSettings = {
+        const followingPostsUpdate: MobileNotificationSettings = {
           ...reloaded.settings,
           followingPosts: false,
         };
-        delete nineFieldSettings.likesAndReplies;
-        delete nineFieldSettings.creatorEarnings;
+        delete followingPostsUpdate.likesAndReplies;
         const afterOmittedWrite = await mobile.updateNotificationSettingsV2({
           expoToken,
           expectedRevision: reloaded.revision,
-          settings: nineFieldSettings,
+          settings: followingPostsUpdate,
         });
         assertNotificationSettingsShape(afterOmittedWrite);
         assert.equal(afterOmittedWrite.revision, reloaded.revision + 1);
         assert.deepEqual(afterOmittedWrite.settings, {
-          ...nineFieldSettings,
-          ...disabled,
+          ...followingPostsUpdate,
+          likesAndReplies: false,
         });
         await assertRejectsWithMobileErrorCode(
           () =>
@@ -679,20 +675,13 @@ function assertTipAndFeedNotification(
       assert.ok(data.route.name === 'feed_thread');
       assertNonEmptyString(data.route.replyItemId, 'replyItemId');
       break;
-    case 'following_post':
-    case 'post_trade':
-      assert.ok(data.route.name === 'feed_thread');
-      assert.equal(data.route.replyItemId, null);
-      break;
     default:
       assert.fail(
         'The new-type Inbox filter must exclude legacy notification types.',
       );
   }
-  if (data.typeId !== 'following_post' && data.typeId !== 'post_trade') {
-    assertNonEmptyString(data.title, 'notification title');
-    assertNonEmptyString(data.body, 'notification body');
-  }
+  assertNonEmptyString(data.title, 'notification title');
+  assertNonEmptyString(data.body, 'notification body');
   switch (data.route.name) {
     case 'tip':
       assertNonEmptyString(data.route.tipId, 'tipId');
@@ -736,10 +725,11 @@ function assertNotificationSettingsShape(
     ),
   );
   assert.equal('status' in document, false);
-  for (const field of ['likesAndReplies', 'creatorEarnings'] as const) {
-    if (Object.hasOwn(document.settings, field)) {
-      assertBoolean(document.settings[field], `settings.${field}`);
-    }
+  if (Object.hasOwn(document.settings, 'likesAndReplies')) {
+    assertBoolean(
+      document.settings.likesAndReplies,
+      'settings.likesAndReplies',
+    );
   }
   for (const field of [
     'myPositions',
