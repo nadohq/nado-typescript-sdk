@@ -318,6 +318,39 @@ describe('[mobile-client]: login sessions', () => {
     MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
     MOBILE_ERROR_CODES.AUTH_SESSION_EXPIRED,
   ])(
+    'refreshes once and resends when a request itself fails with %i',
+    async (errorCode) => {
+      const store = new MemoryStore(storedSession(1));
+      const { client, sent } = mockClient(
+        { walletClient, loginSessionStore: store },
+        ({ url, authorization }) => {
+          if (url === '/auth/refresh') {
+            return { status: 200, data: tokenPair(2) };
+          }
+          return authorization === 'Bearer access-1'
+            ? { status: 401, data: failure(errorCode) }
+            : { status: 200, data: { status: 'success' } };
+        },
+      );
+
+      await client.setBio({ ...auth, bio: 'hello' });
+
+      expect(
+        sent.map(({ url, authorization }) => [url, authorization]),
+      ).toEqual([
+        ['/execute', 'Bearer access-1'],
+        ['/auth/refresh', undefined],
+        ['/execute', 'Bearer access-2'],
+      ]);
+      expect(store.value).toEqual(storedSession(2));
+    },
+  );
+
+  it.each([
+    MOBILE_ERROR_CODES.AUTH_INVALID_TOKEN,
+    MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
+    MOBILE_ERROR_CODES.AUTH_SESSION_EXPIRED,
+  ])(
     'clears the store and neither retries nor signs when the refresh fails with %i',
     async (errorCode) => {
       const store = new MemoryStore(storedSession(1));

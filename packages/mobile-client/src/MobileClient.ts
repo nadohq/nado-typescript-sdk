@@ -206,7 +206,10 @@ import {
   ResolveMobileFeedPositionParams,
   SearchMobileProfilesParams,
 } from './types/clientTypes';
-import { MOBILE_ERROR_CODES } from './types/mobileErrorCodes';
+import {
+  MOBILE_DEAD_LOGIN_SESSION_ERROR_CODES,
+  MOBILE_ERROR_CODES,
+} from './types/mobileErrorCodes';
 import { MobileServerFailureError } from './types/MobileServerFailureError';
 import {
   MobileServerAuthNonceRequest,
@@ -245,6 +248,13 @@ import {
   isMobileServerFailureResponse,
   isMobileServerSuccessResponse,
 } from './utils/serverResponseGuards';
+
+// The service can refuse an access token while the refresh token is still good, e.g. after its signing key
+// rotates, so these codes on a request get one refresh as well. The refresh decides if the session is gone.
+const REFRESHABLE_ACCESS_TOKEN_ERROR_CODES: readonly number[] = [
+  MOBILE_ERROR_CODES.AUTH_ACCESS_TOKEN_EXPIRED,
+  ...MOBILE_DEAD_LOGIN_SESSION_ERROR_CODES,
+];
 
 /**
  * Options for constructing a {@link MobileClient}.
@@ -286,7 +296,7 @@ export interface MobileClientOpts {
 export class MobileClient {
   readonly opts: MobileClientOpts;
   readonly axiosInstance: AxiosInstance;
-  // Shared by concurrent 6903 retries so a rotated refresh token is presented once.
+  // Shared by concurrent retries so a rotated refresh token is presented once.
   private loginSessionRefresh: Promise<MobileLoginSession> | undefined;
 
   constructor(opts: MobileClientOpts) {
@@ -397,7 +407,7 @@ export class MobileClient {
 
   /**
    * Rotates the stored refresh token and writes the new tokens to the store. Concurrent calls share one
-   * request. Signed operations call this on an expired access token (6903), so callers rarely need it.
+   * request. Signed operations call this when the service refuses the access token, so callers rarely need it.
    *
    * @throws {Error} If no Login Session is stored.
    * @throws {MobileServerFailureError} If the session is gone (6904, 6905, 6906), in which case the store is
@@ -2205,8 +2215,8 @@ export class MobileClient {
 
   /**
    * Posts a signed body as is. A body without a signature goes out with the stored access token instead.
-   * On 6903 the token is refreshed and the request is sent once more. The service rejects an expired token
-   * before running the operation, so the second send cannot apply a write twice.
+   * When the service refuses the token, it is refreshed and the request is sent once more. The service checks
+   * the token before running the operation, so the second send cannot apply a write twice.
    */
   private async postAuthenticated(
     path: '/query' | '/execute',
@@ -2230,7 +2240,7 @@ export class MobileClient {
     const response = await send(accessToken);
     if (
       !isMobileServerFailureResponse(response.data) ||
-      response.data.error_code !== MOBILE_ERROR_CODES.AUTH_ACCESS_TOKEN_EXPIRED
+      !REFRESHABLE_ACCESS_TOKEN_ERROR_CODES.includes(response.data.error_code)
     ) {
       return response;
     }

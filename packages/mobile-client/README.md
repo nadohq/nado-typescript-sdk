@@ -683,10 +683,10 @@ then unused. `submitTip` still needs the owner-signed withdrawal. A `wallet` ses
 subaccount of its wallet, a `subaccount` session only its own; `getMobileLoginSessionCoversSubaccount` applies
 the same rule. Without a store, a stored session or one that covers the subaccount, requests are signed as before.
 
-- An expired access token (`AUTH_ACCESS_TOKEN_EXPIRED`, 6903) triggers one refresh, which rotates both tokens and
-  writes them to the store, and the request is retried once with the same body. Concurrent requests share one
-  refresh. The service rejects the expired token before running the operation, so the retry cannot apply a
-  write twice.
+- An access token the service refuses (`AUTH_ACCESS_TOKEN_EXPIRED`, 6903, or one of the three codes below on
+  the request itself) triggers one refresh, which rotates both tokens and writes them to the store, and the
+  request is retried once with the same body. Concurrent requests share one refresh. The service checks the
+  token before running the operation, so the retry cannot apply a write twice.
 - If the refresh fails with `AUTH_INVALID_TOKEN` (6904), `AUTH_SESSION_REVOKED` (6905) or
   `AUTH_SESSION_EXPIRED` (6906), the session is gone: the store is cleared and the error is thrown, without
   signing that request with the wallet. `isMobileDeadLoginSessionError` matches these errors. Call `login`
