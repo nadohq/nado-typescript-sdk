@@ -676,18 +676,21 @@ await mobile.login({
 `domain` and `uri` must be on the service allowlist; in a browser `uri` must equal the page origin. With
 `createNadoClient`, pass `mobileLoginSessionStore` next to `chainEnv`.
 
-While the store holds a session, every signed query and execute (including `submitTip` and image uploads)
-sends `Authorization: Bearer <accessToken>` with `sender` and without `signature` / `nonce`, and asks no wallet
-to sign. The signing params (`chainId`, `verifyingAddr`, `nonce`) are then unused. `submitTip` still needs the
-owner-signed withdrawal. Without a store or a stored session, requests are signed as before.
+While the store holds a session that covers the request's subaccount, every signed query and execute
+(including `submitTip` and image uploads) sends `Authorization: Bearer <accessToken>` with `sender` and without
+`signature` / `nonce`, and asks no wallet to sign. The signing params (`chainId`, `verifyingAddr`, `nonce`) are
+then unused. `submitTip` still needs the owner-signed withdrawal. A `wallet` session covers every non-isolated
+subaccount of its wallet, a `subaccount` session only its own; `getMobileLoginSessionCoversSubaccount` applies
+the same rule. Without a store, a stored session or one that covers the subaccount, requests are signed as before.
 
 - An expired access token (`AUTH_ACCESS_TOKEN_EXPIRED`, 6903) triggers one refresh, which rotates both tokens and
   writes them to the store, and the request is retried once with the same body. Concurrent requests share one
   refresh. The service rejects the expired token before running the operation, so the retry cannot apply a
   write twice.
 - If the refresh fails with `AUTH_INVALID_TOKEN` (6904), `AUTH_SESSION_REVOKED` (6905) or
-  `AUTH_SESSION_EXPIRED` (6906), the session is gone: the store is cleared and the error is thrown. Call `login`
-  again; requests made meanwhile fall back to EIP-712 signing.
+  `AUTH_SESSION_EXPIRED` (6906), the session is gone: the store is cleared and the error is thrown, without
+  signing that request with the wallet. `isMobileDeadLoginSessionError` matches these errors. Call `login`
+  again; later requests fall back to EIP-712 signing.
 - Any other refresh failure, such as HTTP 503 or a network error, keeps the tokens and throws.
 - `logout` revokes the stored session and always clears the store.
 - For signing outside the client, use `getAuthNonce`, `buildMobileSiweMessage` and `verifyAuth`. Copy the

@@ -15,6 +15,10 @@ import {
   MobileServerFailureResponse,
   MobileServerSubmitTipResponse,
 } from './types';
+import {
+  getMobileLoginSessionCoversSubaccount,
+  isMobileDeadLoginSessionError,
+} from './utils';
 
 const owner = privateKeyToAccount(
   '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b786907',
@@ -78,6 +82,18 @@ function storedSession(n: number): MobileLoginSession {
       lastRefreshedAtMs: 1,
       expiresAtMs: 2_000 + n,
     },
+  };
+}
+
+function upperHex(hex: `0x${string}`): `0x${string}` {
+  return `0x${hex.slice(2).toUpperCase()}`;
+}
+
+function subaccountSession(bound: `0x${string}`): MobileLoginSession {
+  const stored = storedSession(1);
+  return {
+    ...stored,
+    session: { ...stored.session, scope: 'subaccount', subaccount: bound },
   };
 }
 
@@ -297,32 +313,37 @@ describe('[mobile-client]: login sessions', () => {
     ]);
   });
 
-  it('clears the store and does not retry when the refresh finds the session revoked', async () => {
-    const store = new MemoryStore(storedSession(1));
-    const { client, sent } = mockClient(
-      { loginSessionStore: store },
-      ({ url }) =>
-        url === '/auth/refresh'
-          ? { status: 401, data: failure(6905) }
-          : { status: 401, data: failure(6903) },
-    );
+  it.each([
+    MOBILE_ERROR_CODES.AUTH_INVALID_TOKEN,
+    MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
+    MOBILE_ERROR_CODES.AUTH_SESSION_EXPIRED,
+  ])(
+    'clears the store and neither retries nor signs when the refresh fails with %i',
+    async (errorCode) => {
+      const store = new MemoryStore(storedSession(1));
+      const { client, sent } = mockClient(
+        { walletClient, loginSessionStore: store },
+        ({ url }) =>
+          url === '/auth/refresh'
+            ? { status: 401, data: failure(errorCode) }
+            : { status: 401, data: failure(6903) },
+      );
 
-    const error = await client
-      .setBio({ ...auth, bio: 'hello' })
-      .catch((e: unknown) => e);
+      const error = await client
+        .setBio({ ...auth, bio: 'hello' })
+        .catch((e: unknown) => e);
 
-    expect(error).toBeInstanceOf(MobileServerFailureError);
-    expect((error as MobileServerFailureError).errorCode).toBe(
-      MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
-    );
-    expect(sent.map(({ url }) => url)).toEqual(['/execute', '/auth/refresh']);
-    expect(store.value).toBeUndefined();
-  });
+      expect(isMobileDeadLoginSessionError(error)).toBe(true);
+      expect((error as MobileServerFailureError).errorCode).toBe(errorCode);
+      expect(sent.map(({ url }) => url)).toEqual(['/execute', '/auth/refresh']);
+      expect(store.value).toBeUndefined();
+    },
+  );
 
   it('keeps the tokens and does not retry when the refresh is unavailable', async () => {
     const store = new MemoryStore(storedSession(1));
     const { client, sent } = mockClient(
-      { loginSessionStore: store },
+      { walletClient, loginSessionStore: store },
       ({ url }) =>
         url === '/auth/refresh'
           ? {
@@ -337,5 +358,86 @@ describe('[mobile-client]: login sessions', () => {
     );
     expect(sent.map(({ url }) => url)).toEqual(['/execute', '/auth/refresh']);
     expect(store.value).toEqual(storedSession(1));
+  });
+
+  it('signs a request for a subaccount the session does not cover', async () => {
+    const { client, sent } = mockClient(
+      {
+        walletClient,
+        loginSessionStore: new MemoryStore(subaccountSession(sender)),
+      },
+      () => ({ status: 200, data: { status: 'success' } }),
+    );
+    const nonce = 1_800_000_000_000n << 20n;
+    const other = { ...auth, subaccountName: 'other', nonce };
+
+    await client.setBio({ ...other, bio: 'hello' });
+
+    const expected = await buildSignedMobileRequest({
+      ...other,
+      walletClient,
+      inner: { type: 'set_bio', bio: 'hello' },
+    });
+    expect(sent).toEqual([
+      {
+        url: '/execute',
+        authorization: undefined,
+        data: JSON.stringify(expected),
+      },
+    ]);
+  });
+});
+
+describe('[mobile-client]: getMobileLoginSessionCoversSubaccount', () => {
+  const walletSession = storedSession(1).session;
+  const isolated = {
+    subaccountOwner: owner.address,
+    subaccountName: '\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000iso',
+  };
+
+  it.each([
+    [
+      'a wallet session covers its default subaccount in upper case',
+      walletSession,
+      {
+        ...subaccount,
+        subaccountOwner: upperHex(owner.address),
+      },
+      true,
+    ],
+    [
+      'a wallet session covers another subaccount of its wallet',
+      walletSession,
+      { ...subaccount, subaccountName: 'other' },
+      true,
+    ],
+    [
+      'a wallet session does not cover an isolated subaccount',
+      walletSession,
+      isolated,
+      false,
+    ],
+    [
+      'a wallet session does not cover another wallet',
+      walletSession,
+      { ...subaccount, subaccountOwner: zeroAddress },
+      false,
+    ],
+    [
+      'a subaccount session covers its bound subaccount in upper case',
+      subaccountSession(upperHex(sender)).session,
+      subaccount,
+      true,
+    ],
+    [
+      'a subaccount session does not cover another subaccount',
+      subaccountSession(sender).session,
+      { ...subaccount, subaccountName: 'other' },
+      false,
+    ],
+  ] as const)('%s', (_, session, target, expected) => {
+    expect(getMobileLoginSessionCoversSubaccount(session, target)).toBe(
+      expected,
+    );
   });
 });

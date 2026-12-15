@@ -3,6 +3,7 @@ import type { IndexerClient } from '@nadohq/indexer-client';
 import {
   getNadoClientTypeHeaders,
   QUOTE_PRODUCT_ID,
+  Subaccount,
   subaccountToHex,
   WalletClientWithAccount,
   WalletNotProvidedError,
@@ -237,6 +238,10 @@ import {
 import { buildMobileFeedImageMultipart } from './utils/buildMobileFeedImageMultipart';
 import { MOBILE_FEED_IMAGE_MAX_REQUEST_BYTES } from './utils/feed';
 import {
+  getMobileLoginSessionCoversSubaccount,
+  isMobileDeadLoginSessionError,
+} from './utils/loginSession';
+import {
   isMobileServerFailureResponse,
   isMobileServerSuccessResponse,
 } from './utils/serverResponseGuards';
@@ -266,18 +271,12 @@ export interface MobileClientOpts {
    */
   clientType?: string;
   /**
-   * If provided, holds the Login Session. While it holds one, signed operations send
-   * `Authorization: Bearer` instead of asking a wallet for an EIP-712 signature.
+   * If provided, holds the Login Session. While it holds one that covers the request's subaccount (see
+   * {@link getMobileLoginSessionCoversSubaccount}), signed operations send `Authorization: Bearer` instead of
+   * asking a wallet for an EIP-712 signature.
    */
   loginSessionStore?: MobileLoginSessionStore;
 }
-
-/** Refresh failures that mean the Login Session is gone and a new SIWE sign-in is needed. */
-const DEAD_LOGIN_SESSION_ERROR_CODES: number[] = [
-  MOBILE_ERROR_CODES.AUTH_INVALID_TOKEN,
-  MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
-  MOBILE_ERROR_CODES.AUTH_SESSION_EXPIRED,
-];
 
 /**
  * Client for the Nado mobile service API: usernames, bios, avatars, public profile lookups, the global
@@ -402,7 +401,8 @@ export class MobileClient {
    *
    * @throws {Error} If no Login Session is stored.
    * @throws {MobileServerFailureError} If the session is gone (6904, 6905, 6906), in which case the store is
-   * cleared, or on a transient failure such as HTTP 503, in which case the tokens are kept.
+   * cleared, or on a transient failure such as HTTP 503, in which case the tokens are kept. Either way a
+   * request that triggered the refresh fails with it and is not signed with the wallet instead.
    */
   async refreshAuth(): Promise<MobileLoginSession> {
     this.loginSessionRefresh ??= this.refreshStoredLoginSession().finally(
@@ -2037,8 +2037,8 @@ export class MobileClient {
 
   // Returns the request narrowed to `type` so `execute` can infer its response from the request it is given,
   // instead of being told the type a second time at the call site.
-  // With a stored Login Session the body carries no `signature` or `nonce`, and `query` / `execute` send it
-  // with the Bearer token instead.
+  // With a stored Login Session that covers the sender the body carries no `signature` or `nonce`, and
+  // `query` / `execute` send it with the Bearer token instead.
   protected async getSignedRequest<T extends MobileSignedInner['type']>(
     type: T,
     params: MobileSignedRequestParams,
@@ -2049,13 +2049,18 @@ export class MobileClient {
       ...innerParams,
     } as unknown as MobileSignedInnerByType<T>;
 
-    if (await this.opts.loginSessionStore?.get()) {
+    const subaccount: Subaccount = {
+      subaccountOwner: params.subaccountOwner,
+      subaccountName: params.subaccountName,
+    };
+    const stored = await this.opts.loginSessionStore?.get();
+    if (
+      stored &&
+      getMobileLoginSessionCoversSubaccount(stored.session, subaccount)
+    ) {
       return {
         ...(canonicalizeMobileInner(inner) as MobileSignedInnerByType<T>),
-        sender: subaccountToHex({
-          subaccountOwner: params.subaccountOwner,
-          subaccountName: params.subaccountName,
-        }),
+        sender: subaccountToHex(subaccount),
       };
     }
 
@@ -2244,10 +2249,7 @@ export class MobileClient {
       await this.opts.loginSessionStore?.set(session);
       return session;
     } catch (error) {
-      if (
-        error instanceof MobileServerFailureError &&
-        DEAD_LOGIN_SESSION_ERROR_CODES.includes(error.errorCode)
-      ) {
+      if (isMobileDeadLoginSessionError(error)) {
         await this.opts.loginSessionStore?.set(undefined);
       }
       throw error;

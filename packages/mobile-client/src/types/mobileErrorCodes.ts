@@ -138,6 +138,16 @@ export const MOBILE_ERROR_CODES = {
 } as const;
 
 /**
+ * Codes that mean the Login Session is gone and only a new SIWE sign-in helps. A refresh failing with one
+ * clears the session store.
+ */
+export const MOBILE_DEAD_LOGIN_SESSION_ERROR_CODES: readonly number[] = [
+  MOBILE_ERROR_CODES.AUTH_INVALID_TOKEN,
+  MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
+  MOBILE_ERROR_CODES.AUTH_SESSION_EXPIRED,
+];
+
+/**
  * Union of all known mobile service API error codes.
  */
 export type MobileErrorCode =
