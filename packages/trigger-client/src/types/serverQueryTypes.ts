@@ -100,10 +100,14 @@ export interface TriggerServerListTriggerOrdersResponse {
 export type TriggerServerCancelReason =
   | 'user_requested'
   | 'linked_signer_changed'
+  /** The Order Signer that placed the order was removed. */
+  | 'order_signer_deleted'
   | 'expired'
   | 'account_health'
   | 'isolated_subaccount_closed'
-  | 'dependent_order_cancelled';
+  | 'dependent_order_cancelled'
+  /** An OTC-routed trigger fired with no executable plan (`otc_only` with no quote). */
+  | 'order_placement_failed';
 
 export type TriggerServerTwapExecutionStatus =
   | 'pending'

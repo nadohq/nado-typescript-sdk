@@ -42,6 +42,8 @@ export interface OtcServerExecutionFailure extends OtcServerExecutionDiagnostics
   error_code: number;
   deal_id?: string;
   taker_digest?: string;
+  /** The customer's maker order digests, for the Archive lookup when the record is gone. */
+  customer_maker_digests?: string[];
 }
 
 export interface OtcServerExecutionPendingResolution extends OtcServerExecutionDiagnostics {
@@ -50,6 +52,8 @@ export interface OtcServerExecutionPendingResolution extends OtcServerExecutionD
   taker_digest: string;
   error?: string;
   error_code?: number;
+  /** The customer's maker order digests, for the Archive lookup when the record is gone. */
+  customer_maker_digests?: string[];
 }
 
 /** JSON body from `POST /v1/executor` and `POST /v1/executor/status`, including non-200 responses. */
