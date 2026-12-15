@@ -307,10 +307,12 @@ export interface MobileServerPublicQueryRequestByType {
       /** Complete non-isolated identity subaccount; required on every request. */
       view_as: Hex;
     };
-  /** Author content visible to view_as; the target is separate from the viewing account. */
+  /** Profile content visible to view_as, including authored content and public Tips sent or received. */
   profile_feed: MobileServerSocialFeedCategorizedParams &
     MobileServerSocialFeedReadParams & {
-      /** Target author identity, independent of view_as. */
+      /** Declare public Tip support; the SDK always sends true. */
+      include_tips?: boolean;
+      /** Target profile subaccount, independent of view_as. */
       subaccount: Hex;
     };
   /** Public market content. */

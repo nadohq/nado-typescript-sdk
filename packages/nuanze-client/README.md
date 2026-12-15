@@ -199,9 +199,16 @@ position items), on `getSubaccountStats` together with `tradingStyleBreakdown` (
 label), and on every `getMarketPositions` and `getOpenPositions` leg, where it is the label of the leg's parent
 subaccount.
 
-`getSubaccountLeaderboard` and `getSubaccountLeaderboardPosition` also accept `tradingStyle` as a filter. It counts
-as one of the active filters: `totalCount` and `filteredRank` then count within the label, `globalRank` stays
+`getSubaccountLeaderboard`, `getSubaccountLeaderboardPosition`, `getFollowedLeaderboard`, and
+`getFollowedLeaderboardPosition` also accept `tradingStyle` as a filter. It counts as one of the active filters:
+`filteredRank`, and `totalCount` where the response has one, then count within the label, `globalRank` stays
 filter-independent, and cursors are bound to it.
+
+Every `getSubaccountLeaderboard` and `getFollowedLeaderboard` response also carries `tradingStyleCounts`: the
+number of subaccounts per label, each equal to what the same request lists with that `tradingStyle` (its
+`totalCount` on `getSubaccountLeaderboard`). The counts follow `timeframe` and the `include*` filters and ignore
+the request's own `tradingStyle`, so one call sizes every label whichever one is selected. Subaccounts with no
+label are in none of the counts.
 
 ```ts
 const scalpers = await nuanze.getSubaccountLeaderboard({
@@ -209,6 +216,15 @@ const scalpers = await nuanze.getSubaccountLeaderboard({
   tradingStyle: 'scalper',
 });
 console.log(scalpers.totalCount, scalpers.items[0]?.filteredRank);
+// The size of every style, from the same response.
+console.log(scalpers.tradingStyleCounts.day_trader);
+
+const followedScalpers = await nuanze.getFollowedLeaderboard({
+  subaccountHex: '0x1234...0012',
+  timeframe: '30d',
+  tradingStyle: 'scalper',
+});
+console.log(followedScalpers.tradingStyleCounts.scalper);
 
 const stats = await nuanze.getSubaccountStats({
   subaccountHex: '0x1234...0012',

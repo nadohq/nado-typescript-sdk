@@ -14,6 +14,7 @@ import {
   mapMobileAvatarPreset,
   mapMobileAvatarSelectionToServer,
   mapMobileAvatarUpload,
+  mapMobileCreatorClaim,
   mapMobileCreatorEarningsSummary,
   mapMobileFeedPage,
   mapMobileFollowBatchResult,
@@ -119,10 +120,12 @@ import {
   MobileAttributeOrdersResult,
   MobileAvatarPreset,
   MobileAvatarUpload,
+  MobileClaimCreatorEarningsParams,
   MobileCreateAvatarUploadParams,
   MobileCreateFeedCommentParams,
   MobileCreateFeedImageUploadParams,
   MobileCreateFeedPostParams,
+  MobileCreatorClaim,
   MobileCreatorEarningsSummary,
   MobileFeedChartDrawingParams,
   MobileFeedImageRequest,
@@ -432,8 +435,8 @@ export class MobileClient {
    * Fetches chronological For You recommendations with server-side author/thread constraints.
    * Includes public Tips by default. Market or minimum-notional filters exclude Tips.
    * Always public, with optional viewAs for relationship state. Preserve the session, viewAs, filters, and limit
-   * when paging, including through empty pages with a nextCursor. Reopen the read session on 6312.
-   * On 6330, obtain a new viewer token before reopening the session.
+   * when paging, including through empty pages with a nextCursor. On 6312, reopen the session with the
+   * current viewer token and use the token returned by the fresh read.
    * @param params - Filters, pagination, optional viewing account, and browser credential; no signing identity.
    * @returns A fixed-session page with its ranking version and new-content watermark.
    * @throws {MobileServerFailureError} On invalid parameters, session mismatch/expiry, or unavailable data.
@@ -497,9 +500,16 @@ export class MobileClient {
   }
 
   /**
-   * Fetches an author's content visible to viewAs, including that account's own hidden content.
+   * Fetches visible content authored by the requested subaccount and public Tips it sent or received.
+   * A received Tip's author is its sender. Authors can also read their own hidden content.
+   * Setting `marketCategory` or `minimumNotional` excludes Tips, as does a nonempty `feedTypes`
+   * filter that omits `tips`.
+   * Providing a `sessionId` reuses that session even when `cursor` is omitted.
+   * When an older Profile Feed session returns `SOCIAL_FEED_SESSION_MISMATCH` (6311) after an upgrade,
+   * discard the session, page cursors, and update cursor, then read the first page again.
+   * A valid viewer token may be reused.
    * @param params - Target identity, filters, pagination, and optional public viewing account.
-   * @returns An author page without main-feed ranking or cohort fields.
+   * @returns A profile feed page and its read session.
    * @throws {MobileServerFailureError} On invalid parameters, session errors, or inaccessible content.
    * @throws {MobileUnsupportedFeedItemError} If the service returns an unsupported item kind.
    */
@@ -508,6 +518,8 @@ export class MobileClient {
   ): Promise<MobileSocialFeedPage> {
     const body: MobileServerPublicQueryRequest<'profile_feed'> = {
       type: 'profile_feed',
+      // TODO: Remove this compatibility flag once the service includes public Tips by default.
+      include_tips: true,
       subaccount: subaccountToHex(params.subaccount),
       market_category: params.marketCategory,
       ...mapMobileSocialFeedListParamsToServer(params),
@@ -593,8 +605,8 @@ export class MobileClient {
    * if the item version is unchanged.
    * Null clears only nullable fields. On reset, an omitted publicTipTotal clears its prior display value;
    * other omitted fields remain unchanged. Retain a Tip's immutable payment identifiers and amount.
-   * Stop polling off-screen. Reopen the read session on 6312.
-   * On 6330, obtain a new viewer token before reopening the session.
+   * Stop polling off-screen. On 6312, reopen the read session with the current viewer token and use the
+   * returned token for subsequent polls.
    * @param params - Session, visible IDs, update baseline, sequence, and matching read identity.
    * @returns Item/position patches, revoked targets, and a new-content hint.
    * @throws {MobileServerFailureError} On invalid or unauthorized targets, session expiry, or unavailable data.
@@ -1240,9 +1252,10 @@ export class MobileClient {
    * count, not their parents. Missing, deleted, unpublished, excluded, or unsupported targets are skipped.
    * A successful response does not identify skipped items. Read interaction.viewCount for current counts.
    * This operation is not idempotent: retrying an uncertain result may count twice. No automatic retry is made.
+   * On 6312, open a fresh read with the current viewer token and use the returned token for further reports.
    * @param params - The 1–50 canonical lowercase item UUIDs and optional opaque viewer credential.
    * @returns Only the success status, even when every target was skipped.
-   * @throws {MobileServerFailureError} On invalid parameters, disabled writes, rate limiting, or unavailable data.
+   * @throws {MobileServerFailureError} On invalid parameters, expired viewer token, disabled writes, rate limiting, or unavailable data.
    */
   async recordFeedViews(
     params: MobileRecordFeedViewsParams,
@@ -1465,6 +1478,29 @@ export class MobileClient {
       mapMobileSubmitTipParamsToServer(params),
     );
     return mapMobileSubmitTipResult(await this.execute(request));
+  }
+
+  /**
+   * Claims all of the signing Identity's claimable creator earnings into its Endpoint margin balance. The
+   * service pays the gas. Retrying with the same `claimId` returns the original claim, and a new `claimId`
+   * while a claim is processing returns that open claim.
+   * @param params - Wallet authentication for an Identity Subaccount and a lowercase UUID v4 claim ID.
+   * @returns The admitted or open claim; read {@link MobileClient.getCreatorEarningsSummary} for its progress.
+   * @throws {WalletNotProvidedError} If neither a linked signer nor a default wallet is configured.
+   * @throws {MobileServerFailureError} With `CREATOR_CLAIM_BELOW_MINIMUM`, `CREATOR_PAYOUTS_UNAVAILABLE`,
+   * `CREATOR_CLAIM_CONFLICT`, `CREATOR_CLAIM_UNDER_REVIEW`, `INVALID_CREATOR_REQUEST` or
+   * `INVALID_IDENTITY_TARGET`.
+   */
+  async claimCreatorEarnings(
+    params: MobileClaimCreatorEarningsParams,
+  ): Promise<MobileCreatorClaim> {
+    const request = await this.getSignedRequest(
+      'claim_creator_earnings',
+      params,
+      { claim_id: params.claimId },
+    );
+    const { claim } = await this.execute(request);
+    return mapMobileCreatorClaim(claim);
   }
 
   /**
