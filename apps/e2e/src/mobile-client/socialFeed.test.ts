@@ -28,7 +28,11 @@ import {
 import { debugPrint } from '../utils/debugPrint';
 import { delay } from '../utils/delay';
 import { createTestContext } from '../utils/runWithContext';
-import { assertMobileIdentitySummaryShape } from '../utils/shapeAssertions';
+import {
+  assertMobileIdentitySummaryShape,
+  assertMobileSocialFeedCompactCardTimestamp,
+  assertMobileSocialFeedOriginalTimestamps,
+} from '../utils/shapeAssertions';
 import {
   TEST_DELAYS,
   TEST_PRODUCT_IDS,
@@ -121,6 +125,12 @@ void describe(
       for (const patch of updates.itemPatches) {
         assertFeedAuthor(patch.author);
         assertNonNegativeInteger(patch.displayAtMs, 'patch.displayAtMs');
+        if (patch.original != null) {
+          assertMobileSocialFeedCompactCardTimestamp(
+            patch.original,
+            'patch.original',
+          );
+        }
       }
       const changedViewport = await mobile.getFeedUpdates({
         sessionId,
@@ -323,6 +333,7 @@ void describe(
       );
       assert.equal(detail.item.id, item.id);
       assert.equal(detail.item.kind, item.kind);
+      assertMobileSocialFeedOriginalTimestamps(detail.item, 'detail.item');
       assert.equal(detail.readSession.mode, 'item');
       assert.ok(detail.readSession.viewerToken);
       const updates = await mobile.getFeedUpdates({
@@ -392,6 +403,7 @@ function assertPage(page: MobileSocialFeedPage) {
       ['trade_card', 'trade_row', 'post', 'reply', 'tip'],
       'item.kind',
     );
+    assertMobileSocialFeedOriginalTimestamps(item, 'item');
     assertFeedAuthor(item.author);
     if (item.market === null) {
       assert.ok(item.kind === 'reply' || item.kind === 'tip');

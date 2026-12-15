@@ -7,6 +7,8 @@ import {
 import BigNumber from 'bignumber.js';
 import { Address, Hex } from 'viem';
 import {
+  MobileCreatorActiveClaimStatus,
+  MobileCreatorClaimStatus,
   MobileCreatorRateSource,
   MobileFeedMarginMode,
   MobileFeedTradePosition,
@@ -541,10 +543,46 @@ export interface MobileCreatorEarningsSummary {
   creatorRateLabel: string | null;
   /** End of the assigned rate in Unix milliseconds; null when open-ended and for `default`. */
   creatorRateEndsAtMs: number | null;
-  /** Earnings not yet paid out, in x18 USD units. Equals `lifetime` until payouts ship. */
+  /**
+   * Whole micro-USDT0 earnings a claim would pay now, in x18 USD units. Excludes paid amounts and the open
+   * claim; sub-micro dust stays in `lifetime`.
+   */
   claimable: BigNumber;
   /** Sum of every creator earning on this network, in x18 USD units. */
   lifetime: BigNumber;
+  /** Confirmed payouts (`paid` and `credited`), in x18 USD units. */
+  paid: BigNumber;
+  /** Smallest `claimable` a claim accepts, in x18 USD units. */
+  minClaim: BigNumber;
+  /** The open claim, or null when none is processing or under review. */
+  activeClaim: MobileCreatorActiveClaim | null;
+}
+
+/** The open creator Payout Claim. */
+export interface MobileCreatorActiveClaim {
+  claimId: string;
+  status: MobileCreatorActiveClaimStatus;
+  /** Claimed amount in x18 USD units. */
+  amount: BigNumber;
+  /** Payout transaction hash, or null until broadcast. */
+  txHash: Hex | null;
+}
+
+/** One creator Payout Claim. */
+export interface MobileCreatorClaim {
+  claimId: string;
+  status: MobileCreatorClaimStatus;
+  /** Claimed amount in x18 USD units. */
+  amount: BigNumber;
+  requestedAtMs: number;
+  /** Null until the payout confirms on-chain. */
+  paidAtMs: number | null;
+  /** Null until the Endpoint credits the margin balance. */
+  creditedAtMs: number | null;
+  /** Payout transaction hash, or null until broadcast. */
+  txHash: Hex | null;
+  /** Reason for a `failed` claim, otherwise null. */
+  failureReason: string | null;
 }
 
 /** Analytics event with the fields required by its interaction; unused wire fields are filled with null. */
@@ -872,6 +910,14 @@ export interface MobileUpdateNotificationSubscriptionsParams extends MobileSigne
  * Params for {@link MobileClient.getCreatorEarningsSummary}. The sender must be an Identity Subaccount.
  */
 export type GetMobileCreatorEarningsSummaryParams = MobileSignedRequestParams;
+
+/**
+ * Params for {@link MobileClient.claimCreatorEarnings}. The sender must be an Identity Subaccount.
+ */
+export interface MobileClaimCreatorEarningsParams extends MobileSignedRequestParams {
+  /** Lowercase UUID v4 generated once per claim attempt; reuse it when retrying that attempt. */
+  claimId: string;
+}
 
 /**
  * Params for {@link MobileClient.getNotificationInboxV2}; no Expo token is needed.
@@ -1367,7 +1413,12 @@ export interface MobileSocialFeedItemPatch {
   originPostId?: string | null;
   /** Current original-post readability, or null when no reference exists. */
   originAvailability?: MobileTipOriginAvailability | null;
-  /** Updated original-post summary for a Tip; null clears an unreadable or absent reference. */
+  /**
+   * Complete root preview for reply patches or source-post preview for Tip patches.
+   * Optional because this patch type is shared across all feed item kinds. Tip patches always include
+   * this field, with null when the source post is absent or unreadable. Omission leaves the existing
+   * preview unchanged; null clears it. Replace the complete preview even when version is unchanged.
+   */
   original?: MobileSocialFeedCompactCard | null;
   /** Updated display timestamp; does not reorder the current list. */
   displayAtMs: number;
@@ -1461,9 +1512,12 @@ export type GetMobileFriendsFeedParams = MobileSocialFeedCategorizedParams & {
   viewAs: Subaccount;
 };
 
-/** Author list request; the target is distinct from the viewing account. */
+/**
+ * Profile feed request for authored content and public Tips sent or received by the target subaccount.
+ * A received Tip's author is its sender, which can differ from the target subaccount.
+ */
 export type GetMobileProfileFeedParams = MobileSocialFeedCategorizedParams & {
-  /** Target author, independent of the viewAs account. */
+  /** Profile subaccount, independent of the viewAs account. */
   subaccount: Subaccount;
 };
 
@@ -1533,12 +1587,17 @@ export interface MobileSocialFeedDrawing {
   updatedAtMs: number;
 }
 
-/** Nonrecursive root-item preview carried by replies; Tip roots have a null position. */
+/** Nonrecursive root/source preview carried by replies and Tips; Tip roots have a null position. */
 export interface MobileSocialFeedCompactCard {
-  /** Root item UUID. */
+  /** UUID of the reply's root item or the Tip's source post. */
   id: string;
-  /** Root author. */
+  /** Author of the reply's root item or the Tip's source post. */
   author: MobileSocialFeedAuthor;
+  /**
+   * Creation time in Unix milliseconds of the reply's root item or the Tip's source post.
+   * Present even when `position` is null and independent of display time.
+   */
+  createdAtMs: number;
   /** Original text excerpt. */
   textExcerpt: string;
   /** Visible position summary, or null. */

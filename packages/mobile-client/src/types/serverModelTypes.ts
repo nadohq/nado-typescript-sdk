@@ -33,6 +33,55 @@ export interface MobileServerAvatarPreset {
  */
 export type MobileCreatorRateSource = 'assigned' | 'default';
 
+/** Public states of a creator Payout Claim. A `failed` claim returns its amount to claimable. */
+export const MOBILE_CREATOR_CLAIM_STATUSES = [
+  'processing',
+  'under_review',
+  'paid',
+  'credited',
+  'failed',
+] as const;
+
+/**
+ * State of a creator Payout Claim. `paid` is confirmed on-chain and waiting in Endpoint slow mode;
+ * `credited` has reached the margin balance.
+ */
+export type MobileCreatorClaimStatus =
+  (typeof MOBILE_CREATOR_CLAIM_STATUSES)[number];
+
+/** States of an open creator Payout Claim; settled claims are never active. */
+export type MobileCreatorActiveClaimStatus = Extract<
+  MobileCreatorClaimStatus,
+  'processing' | 'under_review'
+>;
+
+/** The open creator Payout Claim, as returned inside `creator_earnings_summary`. */
+export interface MobileServerCreatorActiveClaim {
+  claim_id: string;
+  status: MobileCreatorActiveClaimStatus;
+  /** Claimed amount as an x18 integer string. */
+  amount_x18: string;
+  /** Payout transaction hash, or null until broadcast. */
+  tx_hash: Hex | null;
+}
+
+/** One creator Payout Claim. */
+export interface MobileServerCreatorClaim {
+  claim_id: string;
+  status: MobileCreatorClaimStatus;
+  /** Claimed amount as an x18 integer string. */
+  amount_x18: string;
+  requested_at_ms: number;
+  /** Null until the payout confirms on-chain. */
+  paid_at_ms: number | null;
+  /** Null until the Endpoint credits the margin balance. */
+  credited_at_ms: number | null;
+  /** Payout transaction hash, or null until broadcast. */
+  tx_hash: Hex | null;
+  /** Reason for a `failed` claim, otherwise null. */
+  failure_reason: string | null;
+}
+
 /**
  * Platform of a device registered for push notifications.
  */
@@ -1063,7 +1112,12 @@ export interface MobileServerSocialFeedItemPatch {
   origin_post_id?: string | null;
   /** Current original-post readability, or null when no reference exists. */
   origin_availability?: MobileTipOriginAvailability | null;
-  /** Updated original-post summary for a Tip; null clears an unreadable or absent reference. */
+  /**
+   * Complete root preview for reply patches or source-post preview for Tip patches.
+   * Optional because this patch type is shared across all feed item kinds. Tip patches always include
+   * this field, with null when the source post is absent or unreadable. Omission leaves the existing
+   * preview unchanged; null clears it. Replace the complete preview even when version is unchanged.
+   */
   original?: MobileServerSocialFeedCompactCard | null;
   /** Updated display timestamp; does not reorder the current list. */
   display_at_ms: number;
@@ -1269,12 +1323,17 @@ export interface MobileServerSocialFeedDrawing {
   updated_at_ms: number;
 }
 
-/** Nonrecursive root-item preview carried by replies; Tip roots have a null position. */
+/** Nonrecursive root/source preview carried by replies and Tips; Tip roots have a null position. */
 export interface MobileServerSocialFeedCompactCard {
-  /** Root item UUID. */
+  /** UUID of the reply's root item or the Tip's source post. */
   id: string;
-  /** Root author. */
+  /** Author of the reply's root item or the Tip's source post. */
   author: MobileServerSocialFeedAuthor;
+  /**
+   * Creation time in Unix milliseconds of the reply's root item or the Tip's source post.
+   * Present even when `position` is null and independent of display time.
+   */
+  created_at_ms: number;
   /** Original text excerpt. */
   text_excerpt: string;
   /** Visible position summary, or null. */

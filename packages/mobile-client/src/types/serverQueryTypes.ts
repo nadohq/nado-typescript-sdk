@@ -6,6 +6,7 @@ import {
 import {
   MobileCreatorRateSource,
   MobileServerAvatarPreset,
+  MobileServerCreatorActiveClaim,
   MobileServerFeedTrade,
   MobileServerFollowListAccount,
   MobileServerNotificationCapabilities,
@@ -297,10 +298,19 @@ export interface MobileServerCreatorEarningsSummaryResponse {
   creator_rate_label: string | null;
   /** End of the assigned rate in Unix milliseconds; null when open-ended and for `default`. */
   creator_rate_ends_at_ms: number | null;
-  /** Earnings not yet paid out, as an x18 integer string. Equals `lifetime_x18` until payouts ship. */
+  /**
+   * Whole micro-USDT0 earnings a claim would pay now, as an x18 integer string. Excludes paid amounts and the
+   * open claim; sub-micro dust stays in `lifetime_x18`.
+   */
   claimable_x18: string;
   /** Sum of every creator earning on this network, as an x18 integer string. */
   lifetime_x18: string;
+  /** Confirmed payouts (`paid` and `credited`), as an x18 integer string. */
+  paid_x18: string;
+  /** Smallest claimable amount a claim accepts, as an x18 integer string. */
+  min_claim_x18: string;
+  /** The open claim, or null when none is processing or under review. */
+  active_claim: MobileServerCreatorActiveClaim | null;
 }
 
 /**

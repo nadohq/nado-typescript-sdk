@@ -1,6 +1,6 @@
 {
   "name": "@nadohq/engine-client",
-  "version": "0.91.0",
+  "version": "0.93.0",
   "type": "module",
   "sideEffects": false,
   "description": "HTTP client for the Nado off-chain matching engine",
@@ -41,7 +41,7 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "dependencies": {
-    "@nadohq/shared": "^0.91.0",
+    "@nadohq/shared": "^0.93.0",
     "axios": "1.21.1",
     "ts-mixer": "6.0.4"
   },
@@ -53,5 +53,5 @@
     "bignumber.js": "11.1.1",
     "viem": "2.52.0"
   },
-  "gitHead": "1a1e9b62edb6b6578d8dc00dbf4591c6852a5c78"
+  "gitHead": "c2b0e2f82e997d58209fba247d9701ed2ff33e5f"
 }

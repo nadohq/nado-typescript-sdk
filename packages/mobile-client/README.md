@@ -179,6 +179,15 @@ HTTP 410 with `SOCIAL_FEED_SESSION_EXPIRED` (6312) means the reading session or 
 no longer valid. Open a new session with the current token and omit the old session ID and cursors.
 Use the returned `readSession.viewerToken` for subsequent reads and reports.
 
+Every non-null `original` preview includes required `createdAtMs` (`created_at_ms` on the wire), the
+creation time of `original.id` in Unix milliseconds. Use `new Date(original.createdAtMs)` directly.
+For replies this is the thread root's time, including a public Tip root; for a Tip it is the source
+post's time. It differs from the current item's creation time and `displayAtMs`, and remains present
+when `original.position` is null. The preview is a summary, not a loaded item detail.
+Apply a returned patch's complete `original` even when the item's `version` is unchanged; explicit
+null clears the preview and `original.position: null` clears its position. Old local caches may lack
+the timestamp: omit the date until a normal refresh rather than inventing a fallback value.
+
 Feed lists and item details expose `capabilities.canTip` using the existing request parameters. Show
 the tip button only when it is exactly `true` and the author wallet differs from the connected wallet
 (compare addresses case-insensitively). An omitted capability does not enable tipping.
@@ -275,10 +284,14 @@ registering presence. Watching account previews are self-reported, not proof of 
 
 ### Public Tips
 
-`getForYouFeed`, `getFriendsFeed`, `getFeedItem`, and `getFeedComments` always send `include_tips: true`.
-Public Tips and mixed threads are available without a request option. Friends requires the full
-`viewAs` subaccount and includes a public Tip when either its sender or recipient is followed, without
-duplicating Tips that qualify through both.
+`getForYouFeed`, `getFriendsFeed`, `getProfileFeed`, `getFeedItem`, and `getFeedComments` always send
+`include_tips: true`. The service uses this flag to preserve compatibility with older clients.
+Friends requires the full `viewAs` subaccount and includes a public Tip when either its sender or
+recipient is followed, without duplicating Tips that qualify through both.
+
+Profile Feed includes public Tips sent or received by the requested subaccount alongside its authored
+content. A received Tip's `author` is its sender and can differ from the profile subaccount. Tips count
+toward the page limit.
 
 ```ts
 const feed = await mobile.getForYouFeed({ feedTypes: ['tips'], limit: 20 });
@@ -293,10 +306,10 @@ position. Replies beneath a Tip may also have `market: null`. A nonempty `feedTy
 Tip patches refresh participants, interactions, original previews, and availability while preserving
 the complete item's existing amount and payment identifiers.
 
-A session opened by an older build with `include_tips` omitted or false may return
-`SOCIAL_FEED_SESSION_MISMATCH` (400/6311) when continued by this SDK. The app must discard that session,
-its page cursors, and its update cursor, then issue a fresh first read. A valid viewer token may be
-reused. The SDK does not automatically reopen the session or retry the old page.
+If an older build opened a feed session with `include_tips` omitted or false, including a Profile Feed
+session, continuing it with this SDK may return `SOCIAL_FEED_SESSION_MISMATCH` (400/6311). Discard that
+session, its page cursors, and its update cursor, then request the first page again. A valid viewer
+token may be reused. The SDK does not automatically reopen the session or retry the old page.
 
 ### Social feed values
 
@@ -517,6 +530,15 @@ creator earnings in x18 units. The sender must be an Identity Subaccount; isolat
 ```ts
 const summary = await mobile.getCreatorEarningsSummary(auth);
 const lifetimeUsd = removeDecimals(summary.lifetime);
+```
+
+`claimCreatorEarnings` claims everything in `summary.claimable` into the Identity's Endpoint margin balance,
+without gas. Generate one lowercase UUID v4 per claim attempt and reuse it when retrying, so a retry returns the
+original claim. Claims below `summary.minClaim` are rejected. Track an open claim through `summary.activeClaim`.
+
+```ts
+const claimId = crypto.randomUUID();
+const claim = await mobile.claimCreatorEarnings({ ...auth, claimId });
 ```
 
 ### Notifications V2

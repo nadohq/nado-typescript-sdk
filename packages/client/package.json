@@ -1,6 +1,6 @@
 {
   "name": "@nadohq/client",
-  "version": "0.91.0",
+  "version": "0.93.0",
   "type": "module",
   "sideEffects": false,
   "description": "Nado SDK client — unified API for trading, market data, and collateral management on Nado",
@@ -41,13 +41,13 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "dependencies": {
-    "@nadohq/engine-client": "^0.91.0",
-    "@nadohq/indexer-client": "^0.91.0",
-    "@nadohq/mobile-client": "^0.91.0",
-    "@nadohq/nuanze-client": "^0.91.0",
-    "@nadohq/otc-client": "^0.91.0",
-    "@nadohq/shared": "^0.91.0",
-    "@nadohq/trigger-client": "^0.91.0",
+    "@nadohq/engine-client": "^0.93.0",
+    "@nadohq/indexer-client": "^0.93.0",
+    "@nadohq/mobile-client": "^0.93.0",
+    "@nadohq/nuanze-client": "^0.93.0",
+    "@nadohq/otc-client": "^0.93.0",
+    "@nadohq/shared": "^0.93.0",
+    "@nadohq/trigger-client": "^0.93.0",
     "ts-mixer": "6.0.4"
   },
   "peerDependencies": {
@@ -59,5 +59,5 @@
     "bignumber.js": "11.1.1",
     "viem": "2.52.0"
   },
-  "gitHead": "1a1e9b62edb6b6578d8dc00dbf4591c6852a5c78"
+  "gitHead": "c2b0e2f82e997d58209fba247d9701ed2ff33e5f"
 }
