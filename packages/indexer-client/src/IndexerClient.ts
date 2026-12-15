@@ -47,6 +47,11 @@ import {
 const FINALIZE_SUBACCOUNT_PRODUCT_ID = 4294967295;
 
 /**
+ * Max `limit` the indexer accepts for positions; larger values are clamped to it
+ */
+const MAX_POSITIONS_LIMIT = 500;
+
+/**
  * Whether a `liquidate_subaccount` tx liquidated any of the given products. A spread liquidation
  * encodes its perp and spot products in `product_id`, and a finalization is not tied to a single
  * product; the events of a product it did not touch have no balance change.
@@ -313,7 +318,8 @@ export class IndexerClient extends IndexerBaseClient {
    * Retrieves a page of a subaccount's closed positions, most recently closed first.
    * Positions closed by the same transaction (ex. both legs of a spread liquidation) are
    * never split across pages, so a page can be longer than `limit`. When a page ends on such
-   * a group, a second request checks whether older positions exist.
+   * a group, or takes all of a full fetch at the 500 cap, a second request checks whether older
+   * positions exist.
    *
    * @param params
    */
@@ -335,11 +341,12 @@ export class IndexerClient extends IndexerBaseClient {
       orderByCloseId: true,
     };
 
-    // Fetch 1 more than the requested limit to determine whether there's a next page
+    // Fetch 1 more than the requested limit (up to the cap) to detect a next page
+    const fetchLimit = Math.min(requestedLimit + 1, MAX_POSITIONS_LIMIT);
     const { positions } = await this.getPositions({
       ...baseParams,
       startCursor,
-      limit: requestedLimit + 1,
+      limit: fetchLimit,
     });
 
     // Never cut inside a group of positions closed by the same tx, or the next page skips the rest
@@ -359,19 +366,14 @@ export class IndexerClient extends IndexerBaseClient {
       : undefined;
     let hasMore = lastPosition != null && cutoff < positions.length;
 
-    // The server appends the rest of the last tx's group, so the cut can take every fetched row
-    if (!hasMore && positions.length > requestedLimit && nextCursor) {
-      try {
-        const { positions: olderPositions } = await this.getPositions({
-          ...baseParams,
-          startCursor: nextCursor,
-          limit: 1,
-        });
-        hasMore = olderPositions.length > 0;
-      } catch {
-        // Keep the fetched page; at worst the next page is empty
-        hasMore = true;
-      }
+    // A full fetch can be cut whole: the server appends the last tx's group or clamps the limit
+    if (!hasMore && positions.length >= fetchLimit && nextCursor) {
+      const { positions: olderPositions } = await this.getPositions({
+        ...baseParams,
+        startCursor: nextCursor,
+        limit: 1,
+      });
+      hasMore = olderPositions.length > 0;
     }
 
     return {
