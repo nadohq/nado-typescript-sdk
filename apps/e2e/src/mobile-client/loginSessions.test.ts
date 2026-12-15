@@ -189,9 +189,10 @@ void describe(
       assert.equal((await getTestSubaccountProfile(ctx)).bio, bio);
     });
 
-    void test('limits a subaccount session to its bound subaccount', async () => {
+    void test('reads, writes, refreshes and logs out with an owner-signed subaccount session', async () => {
       const store = createMemoryLoginSessionStore();
-      await createWalletSessionClient(store).login({
+      const client = createWalletSessionClient(store);
+      const original = await client.login({
         ...ORIGIN,
         scope: 'subaccount',
         subaccountOwner: ctx.walletClient.account.address,
@@ -203,15 +204,52 @@ void describe(
       const page = await sessionOnly.getTipsHistory({ ...params, limit: 1 });
       assert.ok(Array.isArray(page.tips));
 
+      const { bio } = await getTestSubaccountProfile(ctx);
+      assertNullableString(bio, 'bio');
+      await sessionOnly.setBio({ ...params, bio: bio ?? '' });
+
+      const refreshed = await client.refreshAuth();
+      assert.notEqual(refreshed.refreshToken, original.refreshToken);
+      assert.equal(refreshed.session.id, original.session.id);
+      assert.equal(refreshed.session.scope, 'subaccount');
+      const refreshedPage = await sessionOnly.getTipsHistory({
+        ...params,
+        limit: 1,
+      });
+      assert.ok(Array.isArray(refreshedPage.tips));
+
+      await client.logout();
+      assert.equal(await store.get(), undefined);
       await assertRejectsWithMobileErrorCode(
         () =>
-          sessionOnly.getTipsHistory({
-            ...params,
-            subaccountName: TEST_SECONDARY_SUBACCOUNT_NAME,
-            limit: 1,
-          }),
-        MOBILE_ERROR_CODES.AUTH_SUBACCOUNT_FORBIDDEN,
+          createStoreOnlyClient(
+            createMemoryLoginSessionStore(refreshed),
+          ).refreshAuth(),
+        MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
       );
+    });
+
+    void test('signs requests for a subaccount the subaccount session does not cover', async () => {
+      const store = createMemoryLoginSessionStore();
+      const client = createWalletSessionClient(store);
+      await client.login({
+        ...ORIGIN,
+        scope: 'subaccount',
+        subaccountOwner: ctx.walletClient.account.address,
+        subaccountName: TEST_SUBACCOUNT_NAME,
+      });
+      const secondaryParams = {
+        ...getMobileSignedParams(ctx),
+        subaccountName: TEST_SECONDARY_SUBACCOUNT_NAME,
+        limit: 1,
+      };
+
+      await assert.rejects(
+        () => createStoreOnlyClient(store).getTipsHistory(secondaryParams),
+        WalletNotProvidedError,
+      );
+      const page = await client.getTipsHistory(secondaryParams);
+      assert.ok(Array.isArray(page.tips));
     });
 
     void test('rotates both tokens on refresh', async () => {
