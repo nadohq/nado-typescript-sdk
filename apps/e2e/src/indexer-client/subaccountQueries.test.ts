@@ -458,6 +458,60 @@ void describe(
       }
     });
 
+    void test('getPositions bounds closed positions by close time with maxTimestampInclusive', async (context) => {
+      const productIds: number[] = [
+        TEST_PRODUCT_IDS.PERP_BTC,
+        TEST_PRODUCT_IDS.PERP_ETH,
+      ];
+      const baseParams = {
+        subaccount,
+        productIds,
+        open: false,
+        orderByCloseId: true,
+        limit: 20,
+      };
+      const reference = await client.getPositions(baseParams);
+      const newestCloseTimestamp = reference.positions[0]?.updateTimestamp;
+      // Bound on an older close's exact time, so an exclusive filter would fail
+      const firstExpectedPosition = reference.positions.find(
+        (position) =>
+          newestCloseTimestamp != null &&
+          position.updateTimestamp.lt(newestCloseTimestamp),
+      );
+      if (!firstExpectedPosition) {
+        context.skip(
+          'Not enough closed perp positions with distinct close times.',
+        );
+        return;
+      }
+      const maxTimestampInclusive =
+        firstExpectedPosition.updateTimestamp.toNumber();
+
+      const boundedPositions = await client.getPositions({
+        ...baseParams,
+        maxTimestampInclusive,
+      });
+
+      debugPrint('Closed positions bounded by close time', boundedPositions);
+      assertArray(boundedPositions.positions, 'boundedPositions.positions');
+      assertArrayElements(
+        boundedPositions.positions,
+        (position, label) => {
+          assertIndexerPositionShape(position, label);
+          assert.ok(
+            position.updateTimestamp.lte(maxTimestampInclusive),
+            `${label}.updateTimestamp should be at or before maxTimestampInclusive`,
+          );
+        },
+        'boundedPositions.positions',
+      );
+      assert.equal(
+        boundedPositions.positions[0]?.closeId,
+        firstExpectedPosition.closeId,
+        'bounded positions should start at the newest close at or before maxTimestampInclusive',
+      );
+    });
+
     void test('getPaginatedSubaccountClosedPositions pages by close without gaps or repeats', async (context) => {
       const productIds: number[] = [
         TEST_PRODUCT_IDS.PERP_BTC,

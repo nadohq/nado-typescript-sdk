@@ -721,6 +721,7 @@ export class IndexerBaseClient {
       isolated: params.isolated,
       open: params.open,
       order_by_close_id: params.orderByCloseId,
+      max_time: params.maxTimestampInclusive,
       idx: params.startCursor,
       limit: params.limit,
     });

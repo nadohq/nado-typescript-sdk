@@ -170,6 +170,21 @@ describe('IndexerClient.getPaginatedSubaccountClosedPositions', () => {
     });
   });
 
+  it('passes the max timestamp to every request', async () => {
+    const client = createClient();
+    await client.getPaginatedSubaccountClosedPositions({
+      ...SUBACCOUNT,
+      limit: 2,
+      maxTimestampInclusive: 1796860799,
+    });
+
+    expect(
+      getPositionsCalls(client).map(
+        ({ maxTimestampInclusive }) => maxTimestampInclusive,
+      ),
+    ).toEqual([1796860799, 1796860799]);
+  });
+
   it('does not report a next page when the last group ends the history', async () => {
     const client = createClient([
       closedPosition('107', 4),

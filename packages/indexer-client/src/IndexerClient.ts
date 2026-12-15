@@ -328,6 +328,7 @@ export class IndexerClient extends IndexerBaseClient {
   ): Promise<GetIndexerPaginatedClosedPositionsResponse> {
     const {
       startCursor,
+      maxTimestampInclusive,
       limit: requestedLimit,
       subaccountName,
       subaccountOwner,
@@ -337,6 +338,7 @@ export class IndexerClient extends IndexerBaseClient {
     const baseParams = {
       subaccount: { subaccountName, subaccountOwner },
       productIds,
+      maxTimestampInclusive,
       open: false,
       orderByCloseId: true,
     };

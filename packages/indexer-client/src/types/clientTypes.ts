@@ -641,6 +641,11 @@ export interface GetIndexerPositionsParams {
    */
   orderByCloseId?: boolean;
   /**
+   * Only return positions closed (with `orderByCloseId`) or opened at or before this time in
+   * seconds, inclusive. Specifying `startCursor` will supercede this value.
+   */
+  maxTimestampInclusive?: number;
+  /**
    * Max `openId`, or max `closeId` when `orderByCloseId` is set, inclusive. To paginate,
    * pass the last returned position's `openId - 1` (or `closeId - 1`) as the next
    * request's `startCursor`.

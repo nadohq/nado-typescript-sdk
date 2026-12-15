@@ -179,6 +179,8 @@ export interface IndexerServerPositionsParams {
   open?: boolean;
   // Order by close_id descending instead of open_id. Requires open: false
   order_by_close_id?: boolean;
+  // Max close time with order_by_close_id, otherwise max open time. Ignored when idx is given
+  max_time?: number;
   // Sort key for pagination, inclusive (open_id <= idx, or close_id <= idx with order_by_close_id)
   idx?: number | string;
   // Target number of positions. Defaults to 100, max 500. A page can run over to finish the last tx

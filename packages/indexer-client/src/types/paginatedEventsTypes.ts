@@ -183,9 +183,9 @@ export type GetIndexerSubaccountSettlementEventsResponse =
  * Params for paginating a subaccount's closed positions, most recently closed first.
  * `limit` is capped at 500; at 500, a full page costs one extra request to detect the next page.
  */
-export type GetIndexerPaginatedClosedPositionsParams = Subaccount &
-  IndexerPaginationParams &
-  Pick<GetIndexerPositionsParams, 'productIds'>;
+export type GetIndexerPaginatedClosedPositionsParams =
+  BaseSubaccountPaginationParams &
+    Pick<GetIndexerPositionsParams, 'productIds'>;
 
 /**
  * A page of closed positions, most recently closed first. Positions closed by the same
