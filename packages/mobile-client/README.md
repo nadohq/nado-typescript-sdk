@@ -681,12 +681,12 @@ sends `Authorization: Bearer <accessToken>` with `sender` and without `signature
 to sign. The signing params (`chainId`, `verifyingAddr`, `nonce`) are then unused. `submitTip` still needs the
 owner-signed withdrawal. Without a store or a stored session, requests are signed as before.
 
-- An expired access token (`AUTH_ACCESS_TOKEN_EXPIRED`, 6803) triggers one refresh, which rotates both tokens and
+- An expired access token (`AUTH_ACCESS_TOKEN_EXPIRED`, 6903) triggers one refresh, which rotates both tokens and
   writes them to the store, and the request is retried once with the same body. Concurrent requests share one
   refresh. The service rejects the expired token before running the operation, so the retry cannot apply a
   write twice.
-- If the refresh fails with `AUTH_INVALID_TOKEN` (6804), `AUTH_SESSION_REVOKED` (6805) or
-  `AUTH_SESSION_EXPIRED` (6806), the session is gone: the store is cleared and the error is thrown. Call `login`
+- If the refresh fails with `AUTH_INVALID_TOKEN` (6904), `AUTH_SESSION_REVOKED` (6905) or
+  `AUTH_SESSION_EXPIRED` (6906), the session is gone: the store is cleared and the error is thrown. Call `login`
   again; requests made meanwhile fall back to EIP-712 signing.
 - Any other refresh failure, such as HTTP 503 or a network error, keeps the tokens and throws.
 - `logout` revokes the stored session and always clears the store.

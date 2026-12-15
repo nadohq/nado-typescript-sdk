@@ -2781,7 +2781,7 @@ export type GetMobileAuthNonceParams = MobileAuthOrigin &
   MobileLoginSessionTarget;
 
 /**
- * Single-use SIWE nonce, valid for 60 seconds.
+ * Single-use SIWE nonce, valid for 90 seconds.
  */
 export interface MobileAuthNonce {
   /** Nonce for the SIWE `Nonce` line. */

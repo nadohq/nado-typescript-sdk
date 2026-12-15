@@ -2,7 +2,7 @@ import { NADO_ERROR_CODES } from '@nadohq/shared';
 
 /**
  * Numeric error codes returned by the mobile service API. Identity codes (61xx), notification codes (62xx),
- * feed codes (63xx), attribution codes (65xx), Tip codes (67xx), and Login Session codes (68xx) are
+ * feed codes (63xx), attribution codes (65xx), Tip codes (67xx), and Login Session codes (69xx) are
  * mobile-specific. Other codes come
  * from the backend's common error enum, inlined via spread from {@link NADO_ERROR_CODES}.
  */
@@ -120,21 +120,21 @@ export const MOBILE_ERROR_CODES = {
   /** Tip missing, inaccessible, or not yet verified as credited for recipient access. */
   TIP_NOT_FOUND: 6703,
   /** Malformed auth body, non-canonical SIWE, isolated subaccount, missing `sender`, or Bearer mixed with `signature`/`nonce`. */
-  AUTH_INVALID_REQUEST: 6800,
+  AUTH_INVALID_REQUEST: 6900,
   /** SIWE domain/URI is not allowlisted, or the HTTP `Origin` does not match the URI. */
-  AUTH_DOMAIN_NOT_ALLOWED: 6801,
+  AUTH_DOMAIN_NOT_ALLOWED: 6901,
   /** SIWE verification failed, a Bearer header is missing on an auth route, or the operation needs a Login Session. */
-  AUTH_UNAUTHORIZED: 6802,
+  AUTH_UNAUTHORIZED: 6902,
   /** Access token expired. Refresh the Login Session and retry. */
-  AUTH_ACCESS_TOKEN_EXPIRED: 6803,
+  AUTH_ACCESS_TOKEN_EXPIRED: 6903,
   /** Malformed `Authorization` header, invalid access token, or unknown refresh token. Sign in again. */
-  AUTH_INVALID_TOKEN: 6804,
+  AUTH_INVALID_TOKEN: 6904,
   /** Login Session was logged out, evicted, revoked with its linked signer, or revoked after refresh token reuse. Sign in again. */
-  AUTH_SESSION_REVOKED: 6805,
+  AUTH_SESSION_REVOKED: 6905,
   /** Login Session passed its 90-day sliding refresh window. Sign in again. */
-  AUTH_SESSION_EXPIRED: 6806,
+  AUTH_SESSION_EXPIRED: 6906,
   /** Login Session is not authorized for the requested subaccount. */
-  AUTH_SUBACCOUNT_FORBIDDEN: 6807,
+  AUTH_SUBACCOUNT_FORBIDDEN: 6907,
 } as const;
 
 /**

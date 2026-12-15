@@ -223,7 +223,7 @@ describe('[mobile-client]: login sessions', () => {
     ]);
   });
 
-  it('refreshes once on 6803 and resends the same submit_tip body with the new token', async () => {
+  it('refreshes once on 6903 and resends the same submit_tip body with the new token', async () => {
     const store = new MemoryStore(storedSession(1));
     const { client, sent } = mockClient(
       { loginSessionStore: store },
@@ -232,7 +232,7 @@ describe('[mobile-client]: login sessions', () => {
           return { status: 200, data: tokenPair(2) };
         }
         return authorization === 'Bearer access-1'
-          ? { status: 401, data: failure(6803) }
+          ? { status: 401, data: failure(6903) }
           : { status: 200, data: submitTipResponse };
       },
     );
@@ -264,7 +264,7 @@ describe('[mobile-client]: login sessions', () => {
     expect(store.value).toEqual(storedSession(2));
   });
 
-  it('shares one refresh between concurrent 6803 responses', async () => {
+  it('shares one refresh between concurrent 6903 responses', async () => {
     const store = new MemoryStore(storedSession(1));
     const { client, sent } = mockClient(
       { loginSessionStore: store },
@@ -273,7 +273,7 @@ describe('[mobile-client]: login sessions', () => {
           return { status: 200, data: tokenPair(2) };
         }
         return authorization === 'Bearer access-1'
-          ? { status: 401, data: failure(6803) }
+          ? { status: 401, data: failure(6903) }
           : { status: 200, data: { status: 'success' } };
       },
       2,
@@ -303,8 +303,8 @@ describe('[mobile-client]: login sessions', () => {
       { loginSessionStore: store },
       ({ url }) =>
         url === '/auth/refresh'
-          ? { status: 401, data: failure(6805) }
-          : { status: 401, data: failure(6803) },
+          ? { status: 401, data: failure(6905) }
+          : { status: 401, data: failure(6903) },
     );
 
     const error = await client
@@ -329,7 +329,7 @@ describe('[mobile-client]: login sessions', () => {
               status: 503,
               data: failure(MOBILE_ERROR_CODES.SERVICE_UNAVAILABLE),
             }
-          : { status: 401, data: failure(6803) },
+          : { status: 401, data: failure(6903) },
     );
 
     await expect(client.setBio({ ...auth, bio: 'hello' })).rejects.toThrow(

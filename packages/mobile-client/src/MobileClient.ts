@@ -287,7 +287,7 @@ const DEAD_LOGIN_SESSION_ERROR_CODES: number[] = [
 export class MobileClient {
   readonly opts: MobileClientOpts;
   readonly axiosInstance: AxiosInstance;
-  // Shared by concurrent 6803 retries so a rotated refresh token is presented once.
+  // Shared by concurrent 6903 retries so a rotated refresh token is presented once.
   private loginSessionRefresh: Promise<MobileLoginSession> | undefined;
 
   constructor(opts: MobileClientOpts) {
@@ -321,7 +321,7 @@ export class MobileClient {
    * wallet when there is none. The new session is written to the store.
    *
    * @throws {WalletNotProvidedError} If the required signer is not configured.
-   * @throws {MobileServerFailureError} If the domain is not allowed (6801) or verification fails (6802).
+   * @throws {MobileServerFailureError} If the domain is not allowed (6901) or verification fails (6902).
    */
   async login(params: MobileLoginParams): Promise<MobileLoginSession> {
     const { walletClient, linkedSignerWalletClient } = this.opts;
@@ -360,9 +360,9 @@ export class MobileClient {
   /**
    * First step of {@link login}, for signing outside the client. Build the message with
    * {@link buildMobileSiweMessage} from the returned strings, sign it, and pass it to {@link verifyAuth}
-   * within 60 seconds.
+   * within 90 seconds.
    *
-   * @throws {MobileServerFailureError} If the request is invalid (6800) or the domain is not allowed (6801).
+   * @throws {MobileServerFailureError} If the request is invalid (6900) or the domain is not allowed (6901).
    */
   async getAuthNonce(
     params: GetMobileAuthNonceParams,
@@ -380,8 +380,8 @@ export class MobileClient {
   /**
    * Last step of {@link login}, for signing outside the client. The new session is written to the store.
    *
-   * @throws {MobileServerFailureError} If the message is not canonical (6800), the domain is not allowed
-   * (6801), or verification fails (6802).
+   * @throws {MobileServerFailureError} If the message is not canonical (6900), the domain is not allowed
+   * (6901), or verification fails (6902).
    */
   async verifyAuth(
     params: MobileVerifyAuthParams,
@@ -398,10 +398,10 @@ export class MobileClient {
 
   /**
    * Rotates the stored refresh token and writes the new tokens to the store. Concurrent calls share one
-   * request. Signed operations call this on an expired access token (6803), so callers rarely need it.
+   * request. Signed operations call this on an expired access token (6903), so callers rarely need it.
    *
    * @throws {Error} If no Login Session is stored.
-   * @throws {MobileServerFailureError} If the session is gone (6804, 6805, 6806), in which case the store is
+   * @throws {MobileServerFailureError} If the session is gone (6904, 6905, 6906), in which case the store is
    * cleared, or on a transient failure such as HTTP 503, in which case the tokens are kept.
    */
   async refreshAuth(): Promise<MobileLoginSession> {
@@ -2200,7 +2200,7 @@ export class MobileClient {
 
   /**
    * Posts a signed body as is. A body without a signature goes out with the stored access token instead.
-   * On 6803 the token is refreshed and the request is sent once more. The service rejects an expired token
+   * On 6903 the token is refreshed and the request is sent once more. The service rejects an expired token
    * before running the operation, so the second send cannot apply a write twice.
    */
   private async postAuthenticated(

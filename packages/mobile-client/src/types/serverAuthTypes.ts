@@ -23,7 +23,7 @@ export type MobileServerAuthNonceRequest = {
 
 /**
  * Success body of `POST /auth/nonce`. The nonce is single-use, bound to `(domain, uri, target)` and valid
- * for 60 seconds.
+ * for 90 seconds.
  */
 export interface MobileServerAuthNonceResponse extends MobileServerSuccessResponse {
   /** Single-use SIWE nonce. */
