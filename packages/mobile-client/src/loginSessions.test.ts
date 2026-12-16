@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { Subaccount, subaccountToHex } from '@nadohq/shared';
-import { InternalAxiosRequestConfig } from 'axios';
+import { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { createWalletClient, http, zeroAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { ink } from 'viem/chains';
@@ -390,6 +390,40 @@ describe('[mobile-client]: login sessions', () => {
       MobileServerFailureError,
     );
     expect(sent.map(({ url }) => url)).toEqual(['/execute', '/auth/refresh']);
+    expect(store.value).toEqual(storedSession(1));
+  });
+
+  it('drops the request from a transport error, so the tokens cannot be logged', async () => {
+    const store = new MemoryStore(storedSession(1));
+    const client = new MobileClient({
+      url,
+      walletClient,
+      loginSessionStore: store,
+    });
+    client.axiosInstance.defaults.adapter = (
+      config: InternalAxiosRequestConfig,
+    ) => {
+      if (config.url?.endsWith('/auth/refresh')) {
+        return Promise.reject(
+          new AxiosError('Network Error', AxiosError.ERR_NETWORK, config),
+        );
+      }
+      return Promise.resolve({
+        data: failure(6903),
+        status: 401,
+        statusText: 'mock',
+        headers: {},
+        config,
+      });
+    };
+
+    const error: unknown = await client
+      .setBio({ ...auth, bio: 'hello' })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toHaveProperty('message', 'Network Error');
+    expect(error).not.toHaveProperty('config');
     expect(store.value).toEqual(storedSession(1));
   });
 

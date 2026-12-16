@@ -307,6 +307,14 @@ export class MobileClient {
       validateStatus: () => true,
       headers: getNadoClientTypeHeaders(opts.clientType),
     });
+    // A transport error keeps the request it failed on: the Bearer header, and on `/auth/*` the refresh
+    // token or SIWE signature in the body. Callers log what they catch, so only the message is passed on.
+    this.axiosInstance.interceptors.response.use(
+      undefined,
+      (error: unknown) => {
+        throw axios.isAxiosError(error) ? new Error(error.message) : error;
+      },
+    );
   }
 
   /**
