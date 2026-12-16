@@ -142,7 +142,7 @@ PR CI runs `bun run build`, `bun run typecheck`, `bun run test:unit`, the Node c
 
 ## Pull Requests and Review
 
-- Fill in `.github/pull_request_template.md`, including **Consumer impact**: every breaking change and what web and
+- Open the PR as a draft and fill in `.github/pull_request_template.md`, including **Consumer impact**: every breaking change and what web and
   mobile must do when they upgrade
 - One change per PR, with a soft cap of 1000 changed lines / 30 files. Version bumps are made by the release commit
   (`bun run publish-all`), not by a feature PR
@@ -150,6 +150,24 @@ PR CI runs `bun run build`, `bun run typecheck`, `bun run test:unit`, the Node c
   (`docs/playbooks/review-pr/SKILL.md`) and resolve or rebut every finding
 - [REVIEW.md](./REVIEW.md) is the review standard: what counts as Important, what to ask and not assert, and what
   not to report. Follow it when reviewing someone else's PR too
+
+### Before marking Ready for review
+
+The checklist is not part of the PR body, because it drifts while a PR is in draft. Go through it once, when the
+PR moves from Draft to Ready for review, and post one comment saying it's done and which items don't apply.
+
+- **Size**: within the soft cap, or Scope says why this PR can't be smaller
+- **No code without a consumer**: everything added is used by a client method, a needed export or a test
+- **Reuse checked**: searched `packages/shared` and the nearest similar method on `main` before writing new helpers,
+  types or mappers
+- **Public surface**: new symbols are exported from the package `index.ts`, with JSDoc on every export and property,
+  and the package `README.md` is updated
+- **Breaking changes** are listed under Consumer impact, or there are none
+- **Checks pass**: `bun run typecheck`, `bun run lint`, `bun run build`, `bun run test:unit`
+- **E2E**: a sanity test covers each new or changed client method, and the affected suite ran against the released API
+- **Self-review done**: ran the `review-pr` playbook and resolved or rebutted every finding
+- **No unresolved Copilot comments**: each one is fixed or answered, and its thread is resolved
+- **Description is current**: Summary, Scope, Consumer impact and Verification match the final diff
 
 ## Writing Voice
 

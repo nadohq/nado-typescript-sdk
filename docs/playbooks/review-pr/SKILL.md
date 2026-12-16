@@ -114,6 +114,11 @@ split points by default.
 
 ## Output
 
+"Blocking" here means the author fixes it before requesting human review. A
+self-review holds the author's own branch to every convention, so it is
+stricter than `REVIEW.md`, where a reviewer of someone else's PR keeps reuse
+and style findings as Nits.
+
 Group findings as:
 
 1. **Blocking**: failed checks, undeclared breaking changes, convention
