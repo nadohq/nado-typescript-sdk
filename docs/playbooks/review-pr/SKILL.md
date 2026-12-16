@@ -21,42 +21,26 @@ Review `git diff <base>...HEAD` (default base: `main`). Ignore `bun.lock`,
 `dist/`, generated typedoc under `apps/docs`, and version fields in
 `package.json` / `lerna.json`.
 
-## 1. Mechanical checks first
+## 1. Checks
 
-Run and report, in order:
+Don't re-run build, typecheck, the unit tests or the E2E suite as part of the
+review. PR CI runs them, so look at the PR's CI status and report a red check
+as a blocking finding.
 
-```bash
-bun run typecheck
-```
+CI doesn't run lint or the dependency check, and the pre-commit hook only
+formats staged files. Run these two and report a failure as a blocking finding:
 
 ```bash
 bun run lint
 ```
 
 ```bash
-bun run build
-```
-
-```bash
-bun run test:unit
-```
-
-```bash
 bun run depcruise:all
 ```
-
-Then the E2E suite of each package the diff touches, e.g. `bun run test:e2e:mobile`
-for `packages/mobile-client` (the list is in `AGENTS.md`). A change to
-`packages/shared` or `packages/client` runs `bun run test:e2e`. E2E needs
-`PRIVATE_KEY` in `apps/e2e/.env`. Without it, report E2E as not run. Do not
-report it as passed.
 
 `bun run lint` fixes files in place. On another person's PR, run
 `bunx eslint './**/*.{ts,tsx}'` and `bunx prettier --check './**/*.{ts,tsx}'`
 instead, because that review must not edit.
-
-Any failure is a blocking finding. Do not proceed to judgment calls while
-mechanical checks fail.
 
 ## 2. Public surface and consumers
 
