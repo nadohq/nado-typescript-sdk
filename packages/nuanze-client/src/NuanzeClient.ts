@@ -1,3 +1,4 @@
+import { BigNumberish, toBigNumber } from '@nadohq/shared';
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import {
   mapNuanzeCohortsResponse,
@@ -666,16 +667,25 @@ export class NuanzeClient {
    * Lists open perpetual position legs for a market identified by {@link NuanzeMarketSelector}.
    * Supply at least `ticker` or `productId`; when both are given, `productId` is used for the
    * path segment and `ticker` is ignored. Results default to absolute notional descending and
-   * can be ordered by signed unrealized PnL or absolute base amount in either direction. Spot
-   * markets are not supported. Legs below $10 absolute notional are excluded. Legs owned by
-   * Private Mode subaccounts are excluded from both `positions` and `dataUpdatedAt` unless
-   * `includePrivate=true`; a leg whose subaccount never synced identity is treated as public.
-   * Cursors are bound to the resolved product, non-default sorting, and `includePrivate`, so keep
-   * them unchanged while paginating. Wallet addresses, nullable synced usernames, display names,
-   * and avatar URLs, and signed exact base amounts are returned.
-   * Isolated positions include effective leverage computed by Nuanze; cross positions return
-   * null leverage. `tradingStyle` is the trading-style label of the leg's parent subaccount, null
-   * when it has none.
+   * can be ordered by signed unrealized PnL, absolute base amount, entry price, margin or
+   * estimated liquidation price in either direction; legs with no value for the ordering field
+   * come last in both. Spot markets are not supported. Legs below $10 absolute notional are
+   * excluded. Legs owned by Private Mode subaccounts are excluded from `positions`, `totalCount`
+   * and `dataUpdatedAt` unless `includePrivate=true`; a leg whose subaccount never synced identity
+   * is treated as public.
+   *
+   * Filters combine with AND: `side`, `pnl`, `minEntryPrice`/`maxEntryPrice`, `minNotional`,
+   * `search`, `followedBy`, `cohort` and `leaderboardMaxRank` (with `leaderboardTimeframe`).
+   * `totalCount` is the number of legs that pass them, on every page. Cursors are bound to the
+   * resolved product, non-default sorting, `includePrivate` and every filter supplied, so keep
+   * them unchanged while paginating.
+   *
+   * Wallet addresses, nullable synced usernames, display names, and avatar URLs, and signed exact
+   * base amounts are returned. Isolated positions include effective leverage computed by Nuanze;
+   * cross positions return null leverage. `liquidationPrice` is an estimate that moves this
+   * market alone and holds the subaccount's other balances still; it is null when it cannot be
+   * estimated. `cohort` is the lifetime-PnL cohort of the leg's wallet and `tradingStyle` the
+   * trading-style label of its parent subaccount, each null when there is none.
    *
    * @throws {NuanzeServerFailureError} With `AMBIGUOUS_MARKET`, `INVALID_CURSOR`,
    * `CURSOR_FILTER_MISMATCH`, or `BAD_REQUEST` on invalid input, and `MARKET_NOT_FOUND` when the
@@ -684,9 +694,18 @@ export class NuanzeClient {
   async getMarketPositions(
     params: GetNuanzeMarketPositionsParams,
   ): Promise<GetNuanzeMarketPositionsResponse> {
+    const { minEntryPrice, maxEntryPrice, minNotional, ...rest } = params;
+    // Sent in plain notation: the API rejects an exponent, which `toString` produces for very
+    // small and very large values.
+    const query = {
+      ...rest,
+      minEntryPrice: toDecimalQuery(minEntryPrice),
+      maxEntryPrice: toDecimalQuery(maxEntryPrice),
+      minNotional: toDecimalQuery(minNotional),
+    };
     return mapNuanzeMarketPositionsResponse(
       await this.getMarketJson<NuanzeServerMarketPositionsResponse>(
-        params,
+        query,
         '/positions',
       ),
     );
@@ -771,4 +790,11 @@ export class NuanzeClient {
       `Unexpected response from Nuanze: ${response.status} ${response.statusText}. Data: ${JSON.stringify(response.data)}`,
     );
   }
+}
+
+/**
+ * Writes a decimal query value in plain notation, or leaves it out when not supplied.
+ */
+function toDecimalQuery(value: BigNumberish | undefined): string | undefined {
+  return value === undefined ? undefined : toBigNumber(value).toFixed();
 }

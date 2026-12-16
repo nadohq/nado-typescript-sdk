@@ -22,6 +22,7 @@ import {
   NuanzeMarketValue,
   NuanzeOpenPosition,
   NuanzePlatformDeltas,
+  NuanzePositionLeg,
   NuanzePositioningCellBase,
   NuanzePositioningTotals,
   NuanzeSeriesPoint,
@@ -1139,11 +1140,12 @@ export function mapNuanzeMarketPositioningResponse(
 }
 
 /**
- * Maps a server-side market position leg, including its synced identity.
+ * Maps the fields a market position leg and a globally ranked one share, including the synced
+ * identity.
  */
-export function mapNuanzeMarketPosition(
-  server: NuanzeServerMarketPosition,
-): NuanzeMarketPosition {
+function mapNuanzePositionLeg(
+  server: Omit<NuanzeServerMarketPosition, 'liquidationPrice' | 'cohort'>,
+): NuanzePositionLeg {
   return {
     subaccountOwner: server.subaccountOwner,
     subaccountName: server.subaccountName,
@@ -1166,6 +1168,20 @@ export function mapNuanzeMarketPosition(
 }
 
 /**
+ * Maps a server-side market position leg, adding the estimated liquidation price and the wallet's
+ * cohort that only the per-market list carries.
+ */
+export function mapNuanzeMarketPosition(
+  server: NuanzeServerMarketPosition,
+): NuanzeMarketPosition {
+  return {
+    ...mapNuanzePositionLeg(server),
+    liquidationPrice: mapNuanzeDecimal(server.liquidationPrice),
+    cohort: server.cohort,
+  };
+}
+
+/**
  * Maps a server-side `GET /markets/{ticker}/positions` response.
  */
 export function mapNuanzeMarketPositionsResponse(
@@ -1177,6 +1193,7 @@ export function mapNuanzeMarketPositionsResponse(
     ticker: server.ticker,
     venue: server.venue,
     positions: server.positions.map(mapNuanzeMarketPosition),
+    totalCount: server.totalCount,
     nextCursor: server.nextCursor,
     dataUpdatedAt: server.dataUpdatedAt,
     asOf: server.asOf,
@@ -1194,7 +1211,7 @@ export function mapNuanzeOpenPosition(
     ticker: server.ticker,
     venue: server.venue,
     snapshotAt: server.snapshotAt,
-    ...mapNuanzeMarketPosition(server),
+    ...mapNuanzePositionLeg(server),
   };
 }
 

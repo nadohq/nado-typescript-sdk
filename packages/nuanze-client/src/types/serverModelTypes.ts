@@ -346,16 +346,22 @@ export interface NuanzeServerMarketPosition {
   upnl: string;
   margin: string | null;
   entryPrice: string | null;
+  liquidationPrice: string | null;
   leverage: string | null;
   positionId: string | null;
   openedAt: string | null;
   tradingStyle: NuanzeTradingStyle | null;
+  cohort: NuanzeCohortKey | null;
 }
 
 /**
- * Globally ranked current open position leg as returned on the wire.
+ * Globally ranked current open position leg as returned on the wire. It has no `liquidationPrice`
+ * or `cohort`.
  */
-export interface NuanzeServerOpenPosition extends NuanzeServerMarketPosition {
+export interface NuanzeServerOpenPosition extends Omit<
+  NuanzeServerMarketPosition,
+  'liquidationPrice' | 'cohort'
+> {
   productId: number;
   ticker: string;
   venue: 'perp';

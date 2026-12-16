@@ -1,8 +1,10 @@
+import { BigNumberish } from '@nadohq/shared';
 import BigNumber from 'bignumber.js';
 import {
   NuanzeCandle,
   NuanzeCandleInterval,
   NuanzeCohort,
+  NuanzeCohortKey,
   NuanzeCollateralFlow,
   NuanzeCollateralFlowPoint,
   NuanzeCoverage,
@@ -16,6 +18,7 @@ import {
   NuanzeMarket,
   NuanzeMarketDetail,
   NuanzeMarketPosition,
+  NuanzeMarketPositionPnlFilter,
   NuanzeMarketPositionSortBy,
   NuanzeMarketPositionSortDirection,
   NuanzeMarketPositioningCohortResponse,
@@ -36,6 +39,7 @@ import {
   NuanzePlatformDeltas,
   NuanzePlatformWindow,
   NuanzePnlWindow,
+  NuanzePositionSide,
   NuanzePositioningGroupBy,
   NuanzeSeriesMetric,
   NuanzeSeriesPoint,
@@ -1043,7 +1047,7 @@ export type GetNuanzeMarketPositioningResponse =
 
 /**
  * Params for `NuanzeClient.getMarketPositions`. Requires {@link NuanzeMarketSelector}. Resolves
- * only an active perpetual.
+ * only an active perpetual. Every filter is optional, and the ones supplied combine with AND.
  */
 export type GetNuanzeMarketPositionsParams = NuanzeMarketSelector & {
   /** If supplied, only `perp` is valid. */
@@ -1052,21 +1056,62 @@ export type GetNuanzeMarketPositionsParams = NuanzeMarketSelector & {
   limit?: number;
   /**
    * Primary ordering field, default `notional`. Notional and amount use absolute values; PnL remains
-   * signed.
+   * signed. Legs with no value for the field (`margin` or `liquidationPrice` of null) come last in
+   * both directions.
    */
   sortBy?: NuanzeMarketPositionSortBy;
   /** Primary ordering direction, default `desc`. */
   sortDirection?: NuanzeMarketPositionSortDirection;
   /**
-   * Include legs owned by subaccounts with Private Mode enabled, default false. Applies to both
-   * `positions` and `dataUpdatedAt`. A leg whose subaccount never synced identity is treated as
-   * public.
+   * Include legs owned by subaccounts with Private Mode enabled, default false. Applies to
+   * `positions`, `totalCount` and `dataUpdatedAt`. A leg whose subaccount never synced identity is
+   * treated as public.
    */
   includePrivate?: boolean;
+  /** Keep only long or only short legs. */
+  side?: NuanzePositionSide;
+  /** Keep only legs in unrealized profit or only legs in unrealized loss. */
+  pnl?: NuanzeMarketPositionPnlFilter;
+  /**
+   * Keep legs whose entry price is at least this. Compared against the unrounded entry price. Must
+   * not exceed `maxEntryPrice`, be negative, or carry more than 18 fractional digits.
+   */
+  minEntryPrice?: BigNumberish;
+  /** Keep legs whose entry price is at most this. Same rules as `minEntryPrice`. */
+  maxEntryPrice?: BigNumberish;
+  /**
+   * Keep legs whose absolute USD notional is at least this. `100000` selects the legs
+   * `getMarketPositioning` groups as the `whale` notional bucket.
+   */
+  minNotional?: BigNumberish;
+  /**
+   * Keep legs whose wallet address, username or display name contains this text, ignoring case. At
+   * most 64 characters; a blank value is no filter.
+   */
+  search?: string;
+  /**
+   * Keep legs of the subaccounts this bytes32 subaccount hex actively follows. An explicit
+   * identifier, not proof of who is asking. A subaccount that follows no one yields an empty list.
+   */
+  followedBy?: string;
+  /** Keep legs of wallets in this lifetime-PnL cohort. */
+  cohort?: NuanzeCohortKey;
+  /**
+   * Keep legs of the subaccounts ranked at or above this place (1-1000) on the subaccount
+   * leaderboard, by the `globalRank` `getSubaccountLeaderboard` reports for `leaderboardTimeframe`.
+   * `100` selects the top 100 traders.
+   */
+  leaderboardMaxRank?: number;
+  /**
+   * Timeframe of the ranking `leaderboardMaxRank` reads, `30d` when omitted. Only valid together
+   * with `leaderboardMaxRank`.
+   */
+  leaderboardTimeframe?: NuanzeLeaderboardTimeframe;
   /**
    * Opaque exclusive cursor bound to the resolved product, a non-default `sortBy` or
-   * `sortDirection`, and `includePrivate`. Keep all of them unchanged while paginating; the server
-   * rejects a cursor reused with different values with `CURSOR_FILTER_MISMATCH`.
+   * `sortDirection`, `includePrivate` and every filter supplied. Keep all of them unchanged while
+   * paginating; the server rejects a cursor reused with different values with
+   * `CURSOR_FILTER_MISMATCH`.
    */
   cursor?: string;
 };
@@ -1085,11 +1130,16 @@ export interface GetNuanzeMarketPositionsResponse {
   venue: NuanzeMarketVenue;
   /** Open legs in the requested order. */
   positions: NuanzeMarketPosition[];
+  /**
+   * Number of open legs that pass the supplied filters, `includePrivate` and the $10 notional cut.
+   * The size of the whole filtered list, the same on every page.
+   */
+  totalCount: number;
   /** Cursor for the next page, or null when exhausted. */
   nextCursor: string | null;
   /**
    * When the position snapshots visible under `includePrivate` were last updated, or null when
-   * unknown.
+   * unknown. Not narrowed by the filters.
    */
   dataUpdatedAt: string | null;
   /** When the response was generated, as a UTC ISO 8601 string. */

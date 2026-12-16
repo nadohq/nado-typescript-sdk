@@ -102,6 +102,42 @@ on `productId` ascending.
 with `sortDirection` applied to the chosen key. Cursors are bound to a non-default `sortBy`, so keep the same `sortBy`
 on every page.
 
+### Market positions: sorting, filters, and count
+
+`getMarketPositions` accepts `sortBy` (`notional`, the default, `pnl`, `amount`, `entryPrice`, `margin`, or
+`liquidationPrice`; `NUANZE_MARKET_POSITION_SORT_BYS`) with `sortDirection`. Legs that have no value for the chosen
+key come last in both directions.
+
+Filters combine with AND, and the SDK sends only the ones you supply:
+
+- `side`: `long` or `short`
+- `pnl`: `profit` (unrealized PnL above zero) or `loss` (below zero)
+- `minEntryPrice` / `maxEntryPrice`: inclusive entry price bounds, legs without an entry price never match
+- `minNotional`: inclusive floor on absolute USD notional
+- `search`: case-insensitive part of the wallet address, username, or display name
+- `followedBy`: subaccount hex, keeps legs of the subaccounts it follows
+- `cohort`: lifetime-PnL cohort of the leg's wallet (`NUANZE_COHORT_KEYS`)
+- `leaderboardMaxRank` with optional `leaderboardTimeframe` (default `30d`): keeps legs of subaccounts whose
+  `globalRank` on that leaderboard is at most the given rank, up to 1000
+
+`totalCount` is the number of legs behind the active filters and is returned on every page. Each leg carries
+`liquidationPrice` and `cohort`. `liquidationPrice` is an estimate: the price of this market at which the leg's
+maintenance health reaches zero while every other balance of the subaccount stays where it is. It is null when it
+cannot be estimated, for a long that survives a fall to zero, and for a short whose level is ten times the oracle
+price or more. Cursors are bound to every filter supplied, so keep them unchanged while paginating.
+
+```ts
+const longsInProfit = await nuanze.getMarketPositions({
+  ticker: 'BTC',
+  side: 'long',
+  pnl: 'profit',
+  minNotional: 100_000,
+  sortBy: 'liquidationPrice',
+  sortDirection: 'desc',
+});
+console.log(longsInProfit.totalCount, longsInProfit.positions[0]?.liquidationPrice?.toFixed());
+```
+
 ### Private Mode positions
 
 `getOpenPositions` and `getMarketPositions` exclude legs owned by Private Mode subaccounts unless you pass

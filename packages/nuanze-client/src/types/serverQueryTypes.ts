@@ -369,6 +369,7 @@ export interface NuanzeServerMarketPositionsResponse {
   ticker: string;
   venue: NuanzeMarketVenue;
   positions: NuanzeServerMarketPosition[];
+  totalCount: number;
   nextCursor: string | null;
   dataUpdatedAt: string | null;
   asOf: string;
