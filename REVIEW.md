@@ -120,9 +120,10 @@ Never invent a backend guarantee or product intent to justify a finding.
 
 ## Severity calibration
 
-Before filing, ask whether a maintainer would act on it. If the honest answer is "probably not, it's
-technically true but not worth the change", it is either a one-line Nit or nothing. A long finding does
-not become important by being thorough.
+Don't default to "this is fine". File every reasonable finding, and expect the author to act on it: fix
+it, or say why not. Calibration decides the label and the length, not whether to file. A finding that is
+not on the Important list is a Nit of a line or two. Leave out only what "Do not report" lists. A long
+finding does not become important by being thorough.
 
 ## Length
 
