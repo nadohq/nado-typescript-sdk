@@ -373,6 +373,30 @@ describe('[mobile-client]: login sessions', () => {
     },
   );
 
+  it('shares one refresh between two clients on the same store', async () => {
+    const store = new MemoryStore(storedSession(1));
+    const route: Route = ({ url, authorization }) => {
+      if (url === '/auth/refresh') {
+        return { status: 200, data: tokenPair(2) };
+      }
+      return authorization === 'Bearer access-1'
+        ? { status: 401, data: failure(6903) }
+        : { status: 200, data: { status: 'success' } };
+    };
+    const first = mockClient({ loginSessionStore: store }, route, 1);
+    const second = mockClient({ loginSessionStore: store }, route);
+
+    const firstBio = first.client.setBio({ ...auth, bio: 'a' });
+    await second.client.setBio({ ...auth, bio: 'b' });
+    await firstBio;
+
+    const refreshes = [...first.sent, ...second.sent].filter(
+      ({ url }) => url === '/auth/refresh',
+    );
+    expect(refreshes).toHaveLength(1);
+    expect(store.value).toEqual(storedSession(2));
+  });
+
   it('keeps the tokens and does not retry when the refresh is unavailable', async () => {
     const store = new MemoryStore(storedSession(1));
     const { client, sent } = mockClient(
@@ -421,9 +445,11 @@ describe('[mobile-client]: login sessions', () => {
       .setBio({ ...auth, bio: 'hello' })
       .catch((caught: unknown) => caught);
 
-    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(AxiosError);
     expect(error).toHaveProperty('message', 'Network Error');
+    expect(error).toHaveProperty('code', AxiosError.ERR_NETWORK);
     expect(error).not.toHaveProperty('config');
+    expect(error).not.toHaveProperty('request');
     expect(store.value).toEqual(storedSession(1));
   });
 

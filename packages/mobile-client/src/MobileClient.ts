@@ -8,7 +8,7 @@ import {
   WalletClientWithAccount,
   WalletNotProvidedError,
 } from '@nadohq/shared';
-import axios, { AxiosInstance, AxiosResponse } from 'axios';
+import axios, { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
 import { bytesToString, keccak256, zeroAddress, zeroHash } from 'viem';
 import {
   mapMobileAttributeOrdersResult,
@@ -256,6 +256,13 @@ const REFRESHABLE_ACCESS_TOKEN_ERROR_CODES: readonly number[] = [
   ...MOBILE_DEAD_LOGIN_SESSION_ERROR_CODES,
 ];
 
+// Keyed by store, not client: `NadoClient.setWalletClient` builds a new MobileClient on the same store, and two
+// clients that each send the same refresh token can get the session revoked for reuse.
+const loginSessionRefreshByStore = new WeakMap<
+  MobileLoginSessionStore,
+  Promise<MobileLoginSession>
+>();
+
 /**
  * Options for constructing a {@link MobileClient}.
  */
@@ -296,8 +303,6 @@ export interface MobileClientOpts {
 export class MobileClient {
   readonly opts: MobileClientOpts;
   readonly axiosInstance: AxiosInstance;
-  // Shared by concurrent retries so a rotated refresh token is presented once.
-  private loginSessionRefresh: Promise<MobileLoginSession> | undefined;
 
   constructor(opts: MobileClientOpts) {
     this.opts = opts;
@@ -308,11 +313,13 @@ export class MobileClient {
       headers: getNadoClientTypeHeaders(opts.clientType),
     });
     // A transport error keeps the request it failed on: the Bearer header, and on `/auth/*` the refresh
-    // token or SIWE signature in the body. Callers log what they catch, so only the message is passed on.
+    // token or SIWE signature in the body. Callers log what they catch, so only the message and code are kept.
     this.axiosInstance.interceptors.response.use(
       undefined,
       (error: unknown) => {
-        throw axios.isAxiosError(error) ? new Error(error.message) : error;
+        throw axios.isAxiosError(error)
+          ? new AxiosError(error.message, error.code)
+          : error;
       },
     );
   }
@@ -423,12 +430,19 @@ export class MobileClient {
    * request that triggered the refresh fails with it and is not signed with the wallet instead.
    */
   async refreshAuth(): Promise<MobileLoginSession> {
-    this.loginSessionRefresh ??= this.refreshStoredLoginSession().finally(
-      () => {
-        this.loginSessionRefresh = undefined;
-      },
-    );
-    return this.loginSessionRefresh;
+    const store = this.opts.loginSessionStore;
+    if (!store) {
+      return this.refreshStoredLoginSession();
+    }
+    const pending = loginSessionRefreshByStore.get(store);
+    if (pending) {
+      return pending;
+    }
+    const refresh = this.refreshStoredLoginSession().finally(() => {
+      loginSessionRefreshByStore.delete(store);
+    });
+    loginSessionRefreshByStore.set(store, refresh);
+    return refresh;
   }
 
   /**
