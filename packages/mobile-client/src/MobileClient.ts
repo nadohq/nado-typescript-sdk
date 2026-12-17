@@ -2243,16 +2243,17 @@ export class MobileClient {
       );
     }
     const response = await send(loginSession.accessToken);
-    const refreshSession = this.opts.loginSession?.refreshSession;
+    const loginSessionOpts = this.opts.loginSession;
     if (
-      !refreshSession ||
+      !loginSessionOpts?.refreshSession ||
       !isMobileServerFailureResponse(response.data) ||
       !REFRESHABLE_ACCESS_TOKEN_ERROR_CODES.includes(response.data.error_code)
     ) {
       return response;
     }
-    await refreshSession();
-    const refreshed = this.opts.loginSession?.getSession();
+    // Called on its object, so an app that implements the options as a class keeps `this`.
+    await loginSessionOpts.refreshSession();
+    const refreshed = loginSessionOpts.getSession();
     // Resend only with new tokens of the same session: a sign-in that replaced it may cover another subaccount.
     if (
       refreshed?.session.id !== loginSession.session.id ||

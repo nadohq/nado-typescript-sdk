@@ -460,6 +460,45 @@ describe('[mobile-client]: login sessions', () => {
     ]);
   });
 
+  it('keeps `this` when the app implements the options as a class', async () => {
+    class AppSession {
+      client: MobileClient | undefined;
+      private session = storedSession(1);
+
+      getSession() {
+        return this.session;
+      }
+
+      async refreshSession() {
+        if (!this.client) {
+          return;
+        }
+        this.session = await this.client.refreshAuth(this.session.refreshToken);
+      }
+    }
+    const appSession = new AppSession();
+    const mock = mockClient(
+      { loginSession: appSession },
+      ({ url, authorization }) => {
+        if (url === '/auth/refresh') {
+          return { status: 200, data: tokenPair(2) };
+        }
+        return authorization === 'Bearer access-1'
+          ? { status: 401, data: failure(6903) }
+          : { status: 200, data: { status: 'success' } };
+      },
+    );
+    appSession.client = mock.client;
+
+    await mock.client.setBio({ ...auth, bio: 'hello' });
+
+    expect(mock.sent.map(({ authorization }) => authorization)).toEqual([
+      'Bearer access-1',
+      undefined,
+      'Bearer access-2',
+    ]);
+  });
+
   it('throws the refused response when the app gives no refreshSession', async () => {
     const { client, sent } = mockClient(
       { loginSession: { getSession: () => storedSession(1) } },
