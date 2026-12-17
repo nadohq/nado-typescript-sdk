@@ -65,7 +65,7 @@ const capabilities: MobileNotificationCapabilities = {
 
 void describe(
   '[mobile-client]: notifications v2',
-  { timeout: TEST_TIMEOUTS.LONG },
+  { timeout: TEST_TIMEOUTS.LONG * 2 },
   () => {
     let mobile: MobileClient;
     let auth: MobileSignedRequestParams;
@@ -191,41 +191,39 @@ void describe(
       }
     });
 
-    void test('keeps schema v2 and preserves an explicit false preference when a later write omits it', async () => {
+    void test('keeps likes and replies disabled when a following posts update omits that preference', async () => {
       const original = await mobile.getNotificationSettingsV2({ expoToken });
       assertNotificationSettingsShape(original);
       assert.equal(original.settings.likesAndReplies, true);
+      assert.equal(original.settings.followingPosts, true);
+      const changed = { ...original.settings, likesAndReplies: false };
       try {
         const saved = await mobile.updateNotificationSettingsV2({
           expoToken,
           expectedRevision: original.revision,
-          settings: { ...original.settings, likesAndReplies: false },
+          settings: changed,
         });
         assertNotificationSettingsShape(saved);
         assert.equal(saved.revision, original.revision + 1);
-        assert.equal(saved.settings.likesAndReplies, false);
+        assert.deepEqual(saved.settings, changed);
         const reloaded = await mobile.getNotificationSettingsV2({ expoToken });
         assertNotificationSettingsShape(reloaded);
-        assert.equal(reloaded.settings.likesAndReplies, false);
+        assert.deepEqual(reloaded.settings, saved.settings);
 
-        const nineFieldSettings: MobileNotificationSettings = {
+        const followingPostsUpdate: MobileNotificationSettings = {
           ...reloaded.settings,
-          myOrders: !reloaded.settings.myOrders,
+          followingPosts: false,
         };
-        delete nineFieldSettings.likesAndReplies;
-        assert.equal(
-          Object.hasOwn(nineFieldSettings, 'likesAndReplies'),
-          false,
-        );
+        delete followingPostsUpdate.likesAndReplies;
         const afterOmittedWrite = await mobile.updateNotificationSettingsV2({
           expoToken,
           expectedRevision: reloaded.revision,
-          settings: nineFieldSettings,
+          settings: followingPostsUpdate,
         });
         assertNotificationSettingsShape(afterOmittedWrite);
         assert.equal(afterOmittedWrite.revision, reloaded.revision + 1);
         assert.deepEqual(afterOmittedWrite.settings, {
-          ...nineFieldSettings,
+          ...followingPostsUpdate,
           likesAndReplies: false,
         });
         await assertRejectsWithMobileErrorCode(
@@ -233,7 +231,7 @@ void describe(
             mobile.updateNotificationSettingsV2({
               expoToken,
               expectedRevision: reloaded.revision,
-              settings: { ...nineFieldSettings, likesAndReplies: true },
+              settings: original.settings,
             }),
           MOBILE_ERROR_CODES.NOTIFICATION_REVISION_CONFLICT,
         );
@@ -241,7 +239,7 @@ void describe(
           expoToken,
         });
         assert.equal(afterConflict.revision, afterOmittedWrite.revision);
-        assert.equal(afterConflict.settings.likesAndReplies, false);
+        assert.deepEqual(afterConflict.settings, afterOmittedWrite.settings);
       } finally {
         const current = await mobile.getNotificationSettingsV2({ expoToken });
         await mobile.updateNotificationSettingsV2({

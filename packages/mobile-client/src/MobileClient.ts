@@ -1226,7 +1226,7 @@ export class MobileClient {
 
   /**
    * Replaces the nine original v2 settings using optimistic concurrency; legacy preferences are synced.
-   * likesAndReplies is optional: omission preserves the saved value, while false explicitly disables it.
+   * Omit `likesAndReplies` or `creatorEarnings` to keep its saved value. Send false to disable it.
    * @param params - Active Expo token, latest settings revision, and replacement settings.
    * @returns The saved settings document with its incremented revision.
    * @throws {MobileServerFailureError} On invalid token/settings or revision conflict (`NOTIFICATION_REVISION_CONFLICT`). Re-read and

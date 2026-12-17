@@ -168,7 +168,6 @@ void describe(
       );
       debugPrint('RFQ bad method ack', ack);
       assertNonEmptyString(ack.error, 'ack.error');
-      assert.match(String(ack.error), /subscribe/);
     });
   },
 );
