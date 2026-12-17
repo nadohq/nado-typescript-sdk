@@ -6,6 +6,7 @@ import {
 } from '@nadohq/shared';
 import BigNumber from 'bignumber.js';
 import { Address, Hex } from 'viem';
+import type { MobileClient } from '../MobileClient';
 import {
   MobileCreatorActiveClaimStatus,
   MobileCreatorClaimStatus,
@@ -2913,9 +2914,10 @@ export interface MobileLoginSessionOpts {
    */
   getSession: () => MobileLoginSession | undefined;
   /**
-   * Called once when the service refuses a request's access token. The client then reads `getSession` again
-   * and resends the request if the access token changed. Concurrent calls need no coordination: within 60
-   * seconds of a rotation the service answers the old refresh token with the same new one.
+   * Called once when the service refuses a request's access token, with the client that sent the request, so the
+   * app can call `refreshAuth` on it. The client then reads `getSession` again and resends the request if the
+   * access token changed. Concurrent calls need no coordination: within 60 seconds of a rotation the service
+   * answers the old refresh token with the same new one.
    */
-  refreshSession?: () => Promise<void>;
+  refreshSession?: (mobileClient: MobileClient) => Promise<void>;
 }

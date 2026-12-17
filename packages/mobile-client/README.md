@@ -673,12 +673,12 @@ const mobile = new MobileClient({
   walletClient,
   loginSession: {
     getSession: () => session,
-    refreshSession: async () => {
+    refreshSession: async (mobileClient) => {
       if (!session) {
         return;
       }
       try {
-        session = await mobile.refreshAuth(session.refreshToken);
+        session = await mobileClient.refreshAuth(session.refreshToken);
         await saveSession(session);
       } catch (error) {
         if (isMobileDeadLoginSessionError(error)) {

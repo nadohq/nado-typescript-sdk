@@ -112,20 +112,19 @@ function failure(errorCode: number): MobileServerFailureResponse {
 
 /** The app side of a Login Session: keeps it in memory and refreshes it through the client, as an app would. */
 class MemoryLoginSession implements MobileLoginSessionOpts {
-  client: MobileClient | undefined;
   refreshCount = 0;
 
   constructor(public value: MobileLoginSession | undefined) {}
 
   getSession = () => this.value;
 
-  refreshSession = async () => {
+  refreshSession = async (client: MobileClient) => {
     this.refreshCount += 1;
-    if (!this.client || !this.value) {
+    if (!this.value) {
       return;
     }
     try {
-      this.value = await this.client.refreshAuth(this.value.refreshToken);
+      this.value = await client.refreshAuth(this.value.refreshToken);
     } catch (error) {
       if (isMobileDeadLoginSessionError(error)) {
         this.value = undefined;
@@ -153,9 +152,6 @@ function mockClient(
   holdFirst = 0,
 ) {
   const client = new MobileClient({ url, ...opts });
-  if (opts.loginSession instanceof MemoryLoginSession) {
-    opts.loginSession.client = client;
-  }
   const sent: SentRequest[] = [];
   const held: (() => void)[] = [];
   client.axiosInstance.defaults.adapter = async (
@@ -386,7 +382,6 @@ describe('[mobile-client]: login sessions', () => {
       walletClient,
       loginSession: appSession,
     });
-    appSession.client = client;
     client.axiosInstance.defaults.adapter = (
       config: InternalAxiosRequestConfig,
     ) => {
@@ -462,18 +457,14 @@ describe('[mobile-client]: login sessions', () => {
 
   it('keeps `this` when the app implements the options as a class', async () => {
     class AppSession {
-      client: MobileClient | undefined;
       private session = storedSession(1);
 
       getSession() {
         return this.session;
       }
 
-      async refreshSession() {
-        if (!this.client) {
-          return;
-        }
-        this.session = await this.client.refreshAuth(this.session.refreshToken);
+      async refreshSession(client: MobileClient) {
+        this.session = await client.refreshAuth(this.session.refreshToken);
       }
     }
     const appSession = new AppSession();
@@ -488,8 +479,6 @@ describe('[mobile-client]: login sessions', () => {
           : { status: 200, data: { status: 'success' } };
       },
     );
-    appSession.client = mock.client;
-
     await mock.client.setBio({ ...auth, bio: 'hello' });
 
     expect(mock.sent.map(({ authorization }) => authorization)).toEqual([

@@ -79,9 +79,9 @@ void describe(
       const appSession: AppLoginSession = {
         value: initial,
         getSession: () => appSession.value,
-        refreshSession: async () => {
+        refreshSession: async (mobileClient) => {
           if (appSession.value) {
-            appSession.value = await ownerClient.refreshAuth(
+            appSession.value = await mobileClient.refreshAuth(
               appSession.value.refreshToken,
             );
           }

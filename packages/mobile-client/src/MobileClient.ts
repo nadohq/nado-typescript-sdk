@@ -2252,7 +2252,7 @@ export class MobileClient {
       return response;
     }
     // Called on its object, so an app that implements the options as a class keeps `this`.
-    await loginSessionOpts.refreshSession();
+    await loginSessionOpts.refreshSession(this);
     const refreshed = loginSessionOpts.getSession();
     // Resend only with new tokens of the same session: a sign-in that replaced it may cover another subaccount.
     if (
