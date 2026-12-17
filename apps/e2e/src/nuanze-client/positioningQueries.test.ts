@@ -385,7 +385,8 @@ void describe(
       );
       for (const position of winners.positions) {
         assert.equal(position.side, 'long');
-        assert.ok(position.upnl.gt(0), 'pnl=profit keeps winning legs only');
+        // The filter reads the unrounded PnL, so a leg just above zero can show as zero.
+        assert.ok(position.upnl.gte(0), 'pnl=profit keeps winning legs only');
         // The response rounds entry price to the market tick while the filter compares the exact
         // value, so the bounds are checked with a small allowance.
         assert.ok(position.entryPrice !== null);
@@ -424,7 +425,7 @@ void describe(
       );
       for (const position of losers.positions) {
         assert.equal(position.side, 'short');
-        assert.ok(position.upnl.lt(0), 'pnl=loss keeps losing legs only');
+        assert.ok(position.upnl.lte(0), 'pnl=loss keeps losing legs only');
       }
     });
 

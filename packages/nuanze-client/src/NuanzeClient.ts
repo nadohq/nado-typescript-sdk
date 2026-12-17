@@ -1,4 +1,4 @@
-import { BigNumberish, toBigNumber } from '@nadohq/shared';
+import { toDecimalString } from '@nadohq/shared';
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import {
   mapNuanzeCohortsResponse,
@@ -699,9 +699,16 @@ export class NuanzeClient {
     // small and very large values.
     const query = {
       ...rest,
-      minEntryPrice: toDecimalQuery(minEntryPrice),
-      maxEntryPrice: toDecimalQuery(maxEntryPrice),
-      minNotional: toDecimalQuery(minNotional),
+      minEntryPrice:
+        minEntryPrice !== undefined
+          ? toDecimalString(minEntryPrice)
+          : undefined,
+      maxEntryPrice:
+        maxEntryPrice !== undefined
+          ? toDecimalString(maxEntryPrice)
+          : undefined,
+      minNotional:
+        minNotional !== undefined ? toDecimalString(minNotional) : undefined,
     };
     return mapNuanzeMarketPositionsResponse(
       await this.getMarketJson<NuanzeServerMarketPositionsResponse>(
@@ -790,11 +797,4 @@ export class NuanzeClient {
       `Unexpected response from Nuanze: ${response.status} ${response.statusText}. Data: ${JSON.stringify(response.data)}`,
     );
   }
-}
-
-/**
- * Writes a decimal query value in plain notation, or leaves it out when not supplied.
- */
-function toDecimalQuery(value: BigNumberish | undefined): string | undefined {
-  return value === undefined ? undefined : toBigNumber(value).toFixed();
 }

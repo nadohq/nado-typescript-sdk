@@ -255,7 +255,8 @@ export const NUANZE_MARKET_POSITION_PNL_FILTERS = ['profit', 'loss'] as const;
 
 /**
  * Unrealized PnL filter for market positions: `profit` keeps legs with `upnl` above zero, `loss`
- * those below zero. A leg at exactly zero passes neither.
+ * those below zero. A leg at exactly zero passes neither. Compared against the unrounded `upnl`, so
+ * a leg within half a cent of zero can come back with a `upnl` that rounds to zero.
  */
 export type NuanzeMarketPositionPnlFilter =
   (typeof NUANZE_MARKET_POSITION_PNL_FILTERS)[number];
@@ -1164,9 +1165,10 @@ export interface NuanzeMarketTrade {
 }
 
 /**
- * Open perpetual position leg for a resolved market. Wallet addresses are returned.
+ * Fields every open perpetual position leg carries, in the per-market list and in the global
+ * ranking alike. Wallet addresses are returned.
  */
-export interface NuanzeMarketPosition {
+export interface NuanzePositionLeg {
   /** Lowercased owner address. */
   subaccountOwner: string;
   /** Subaccount name. */
@@ -1197,17 +1199,6 @@ export interface NuanzeMarketPosition {
   /** Entry price, or null when unavailable. */
   entryPrice: BigNumber | null;
   /**
-   * Estimated price of this market at which the position starts being liquidated, rounded to the
-   * market price tick: the price where maintenance health reaches zero with every other balance of
-   * the subaccount held still. Below the current price for a long, above it for a short. For a
-   * cross position the health is the whole subaccount's, from its latest indexed balances, and
-   * spot-perp spread offsets are not modelled, so a hedged subaccount is liquidated later than
-   * this. Null when the health cannot be computed, when it is already at or under zero, for a long
-   * that survives the price reaching zero, and for a short whose estimate is ten times the oracle
-   * price or more.
-   */
-  liquidationPrice: BigNumber | null;
-  /**
    * Effective isolated leverage computed from unrounded notional and isolated equity.
    * Null for cross positions or when isolated equity is unavailable.
    */
@@ -1233,21 +1224,29 @@ export interface NuanzeMarketPosition {
    * Recomputed about every six hours.
    */
   tradingStyle: NuanzeTradingStyle | null;
+}
+
+/**
+ * Open perpetual position leg for a resolved market.
+ */
+export interface NuanzeMarketPosition extends NuanzePositionLeg {
+  /**
+   * Estimated price of this market at which the position starts being liquidated, rounded to the
+   * market price tick: the price where maintenance health reaches zero with every other balance of
+   * the subaccount held still. Below the current price for a long, above it for a short. For a
+   * cross position the health is the whole subaccount's, from its latest indexed balances, and
+   * spot-perp spread offsets are not modelled, so a hedged subaccount is liquidated later than
+   * this. Null when the health cannot be computed, when it is already at or under zero, for a long
+   * that survives the price reaching zero, and for a short whose estimate is ten times the oracle
+   * price or more.
+   */
+  liquidationPrice: BigNumber | null;
   /**
    * Lifetime-PnL cohort of the position's wallet, the same on every position of one wallet across
    * its subaccounts. Null when the wallet has no cohort yet. Recomputed about every five minutes.
    */
   cohort: NuanzeCohortKey | null;
 }
-
-/**
- * Fields shared by {@link NuanzeMarketPosition} and {@link NuanzeOpenPosition}: a position leg
- * without the estimates and labels only the per-market list returns.
- */
-export type NuanzePositionLeg = Omit<
-  NuanzeMarketPosition,
-  'liquidationPrice' | 'cohort'
->;
 
 /**
  * Current open perpetual position leg in the global ranking, ordered by signed unrealized PnL or

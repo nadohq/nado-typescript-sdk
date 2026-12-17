@@ -87,6 +87,7 @@ import {
   NuanzeServerNotionalBucketPositioningCell,
   NuanzeServerOpenPosition,
   NuanzeServerPlatformDeltas,
+  NuanzeServerPositionLeg,
   NuanzeServerPositioningCellBase,
   NuanzeServerPositioningTotals,
   NuanzeServerSeriesPoint,
@@ -1144,7 +1145,7 @@ export function mapNuanzeMarketPositioningResponse(
  * identity.
  */
 function mapNuanzePositionLeg(
-  server: Omit<NuanzeServerMarketPosition, 'liquidationPrice' | 'cohort'>,
+  server: NuanzeServerPositionLeg,
 ): NuanzePositionLeg {
   return {
     subaccountOwner: server.subaccountOwner,

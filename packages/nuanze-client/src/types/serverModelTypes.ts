@@ -330,9 +330,9 @@ export interface NuanzeServerMarketTrade {
 }
 
 /**
- * Per-trader market position leg as returned on the wire.
+ * Fields every open position leg carries on the wire.
  */
-export interface NuanzeServerMarketPosition {
+export interface NuanzeServerPositionLeg {
   subaccountOwner: string;
   subaccountName: string;
   username: string | null;
@@ -346,11 +346,17 @@ export interface NuanzeServerMarketPosition {
   upnl: string;
   margin: string | null;
   entryPrice: string | null;
-  liquidationPrice: string | null;
   leverage: string | null;
   positionId: string | null;
   openedAt: string | null;
   tradingStyle: NuanzeTradingStyle | null;
+}
+
+/**
+ * Per-trader market position leg as returned on the wire.
+ */
+export interface NuanzeServerMarketPosition extends NuanzeServerPositionLeg {
+  liquidationPrice: string | null;
   cohort: NuanzeCohortKey | null;
 }
 
@@ -358,10 +364,7 @@ export interface NuanzeServerMarketPosition {
  * Globally ranked current open position leg as returned on the wire. It has no `liquidationPrice`
  * or `cohort`.
  */
-export interface NuanzeServerOpenPosition extends Omit<
-  NuanzeServerMarketPosition,
-  'liquidationPrice' | 'cohort'
-> {
+export interface NuanzeServerOpenPosition extends NuanzeServerPositionLeg {
   productId: number;
   ticker: string;
   venue: 'perp';

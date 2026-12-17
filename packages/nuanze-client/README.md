@@ -111,7 +111,7 @@ key come last in both directions.
 Filters combine with AND, and the SDK sends only the ones you supply:
 
 - `side`: `long` or `short`
-- `pnl`: `profit` (unrealized PnL above zero) or `loss` (below zero)
+- `pnl`: `profit` (unrealized PnL above zero) or `loss` (below zero), compared before `upnl` is rounded to cents
 - `minEntryPrice` / `maxEntryPrice`: inclusive entry price bounds, legs without an entry price never match
 - `minNotional`: inclusive floor on absolute USD notional
 - `search`: case-insensitive part of the wallet address, username, or display name

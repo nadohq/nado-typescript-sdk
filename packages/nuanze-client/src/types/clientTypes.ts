@@ -1070,7 +1070,10 @@ export type GetNuanzeMarketPositionsParams = NuanzeMarketSelector & {
   includePrivate?: boolean;
   /** Keep only long or only short legs. */
   side?: NuanzePositionSide;
-  /** Keep only legs in unrealized profit or only legs in unrealized loss. */
+  /**
+   * Keep only legs in unrealized profit or only legs in unrealized loss. Compared against the
+   * unrounded `upnl`.
+   */
   pnl?: NuanzeMarketPositionPnlFilter;
   /**
    * Keep legs whose entry price is at least this. Compared against the unrounded entry price. Must
