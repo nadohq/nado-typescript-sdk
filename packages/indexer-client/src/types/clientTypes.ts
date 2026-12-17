@@ -14,7 +14,10 @@ import BigNumber from 'bignumber.js';
 import { Address, Hex } from 'viem';
 import { CandlestickPeriod } from './CandlestickPeriod';
 import { IndexerEventType } from './IndexerEventType';
-import { IndexerLeaderboardRankType } from './IndexerLeaderboardType';
+import {
+  IndexerLeaderboardRankType,
+  IndexerTraderVolumeTier,
+} from './IndexerLeaderboardType';
 import {
   NadoTx,
   NadoWithdrawCollateralTx,
@@ -1030,6 +1033,53 @@ export interface ListIndexerSocialAccountsBatchResponse {
 
 export type RevokeSocialAccountParams = ConnectSocialAccountParams;
 export type RevokeSocialAccountResponse = ListIndexerSocialAccountsResponse;
+
+/**
+ * Trader Volume Tiers
+ */
+
+/**
+ * A wallet's weekly volume tier.
+ */
+export interface IndexerTraderVolumeTierInfo {
+  /** Volume tier */
+  tier: IndexerTraderVolumeTier;
+  /** Display name of the tier, e.g. `Tornado` */
+  tierName: string;
+  /** Rank by total volume among all ranked wallets for the week */
+  volumeRank: number;
+  /** Decimal-adjusted USD maker volume */
+  makerVolume: BigNumber;
+  /** Decimal-adjusted USD taker volume */
+  takerVolume: BigNumber;
+  /** Decimal-adjusted USD maker plus taker volume */
+  totalVolume: BigNumber;
+}
+
+/**
+ * Params for the `getTraderVolumeTiers` query.
+ */
+export interface GetIndexerTraderVolumeTiersParams {
+  /** Wallet addresses to look up, in any casing */
+  addresses: Address[];
+}
+
+/**
+ * Weekly volume tiers for the most recently completed week.
+ */
+export interface GetIndexerTraderVolumeTiersResponse {
+  /** Unix timestamp in seconds, start of the ranked week */
+  startTime: BigNumber;
+  /** Unix timestamp in seconds, end of the ranked week (exclusive) */
+  endTime: BigNumber;
+  /** Number of ranked wallets for the week */
+  walletCount: number;
+  /**
+   * Tiers keyed by **lowercase** address; `null` when the wallet is unranked
+   * for the week.
+   */
+  tiers: Record<string, IndexerTraderVolumeTierInfo | null>;
+}
 
 export type GetIndexerFastWithdrawalSignatureParams =
   IndexerServerFastWithdrawalSignatureParams;

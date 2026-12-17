@@ -87,7 +87,10 @@ export interface MobileServerCreatorClaim {
  */
 export type MobileNotificationPlatform = 'ios' | 'android';
 
-/** Notification types whose v2 payloads and routes this SDK can decode. */
+/**
+ * Notification types whose v2 payloads and routes this SDK can decode. Register only the subset
+ * supported by both the app and server. An unknown type rejects the entire registration (6201).
+ */
 export const MOBILE_NOTIFICATION_TYPE_IDS = [
   'new_follower',
   'followed_you_back',
@@ -112,6 +115,8 @@ export const MOBILE_NOTIFICATION_TYPE_IDS = [
   'tip_replied',
   'feed_liked',
   'feed_replied',
+  'following_post',
+  'post_trade',
 ] as const;
 
 /** Notification types supported by the v2 payload protocol and this SDK's decoder. */
@@ -384,6 +389,8 @@ export interface MobileServerNotificationSettings {
   discovery: boolean;
   /** Like/reply preference; omission on v2 writes preserves the saved value, defaulting to true. */
   likes_and_replies?: boolean;
+  /** Wallet's post_trade push preference. Defaults to true; omission preserves the saved value. */
+  creator_earnings?: boolean;
 }
 
 /**
@@ -461,7 +468,7 @@ export interface MobileServerNotificationInboxItem {
   notification_id: string;
   /** Registered notification type. */
   type_id: MobileNotificationTypeId;
-  /** Navigation data, including rendered title/body for Tip and Feed notifications. */
+  /** Navigation data with rendered text only when supplied by the notification type. */
   data: MobileServerNotificationPayloadV2;
   /** Intent acceptance time in milliseconds. */
   created_at: number;

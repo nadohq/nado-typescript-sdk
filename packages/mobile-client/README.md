@@ -547,6 +547,8 @@ The notification v2 operations are available on `MobileClient`, including `clien
 The SDK maps requests to snake_case wire fields and removes the success envelope from read results.
 
 ```ts
+import type { MobileNotificationTypeId } from '@nadohq/mobile-client';
+
 const auth = {
   subaccountOwner: walletClient.account.address,
   subaccountName: 'default',
@@ -554,13 +556,19 @@ const auth = {
   verifyingAddr: '0x...' as const,
 };
 
+// Declare the same supported types for device registration and Inbox reads.
+// Omit post_trade on servers without creator earnings notifications.
+const typeIds: MobileNotificationTypeId[] = [
+  'order_fill', 'deposit_completed', 'new_follower', 'tip_received', 'tip_liked',
+  'tip_replied', 'feed_liked', 'feed_replied', 'following_post', 'post_trade',
+];
 await mobile.registerExpoTokenV2({
   ...auth,
   expoToken,
   platform: 'ios',
   capabilities: {
     payloadVersions: [2],
-    typeIds: ['order_fill', 'new_follower', 'tip_received', 'tip_liked', 'tip_replied', 'feed_liked', 'feed_replied'],
+    typeIds,
     routes: ['portfolio', 'profile', 'tip', 'tip_thread', 'feed_thread'],
   },
 });
@@ -584,7 +592,7 @@ const updatedSubscriptions = await mobile.getNotificationSubscriptions(auth);
 const inbox = await mobile.getNotificationInboxV2({
   ...auth,
   limit: 20,
-  supportedTypes: ['deposit_completed', 'new_follower', 'tip_received', 'tip_liked', 'tip_replied', 'feed_liked', 'feed_replied'],
+  supportedTypes: typeIds,
 });
 // Acknowledge only notification IDs that were actually displayed.
 await mobile.markNotificationsSeen({ ...auth, notificationIds: displayedNotificationIds });
@@ -592,8 +600,9 @@ await mobile.markNotificationsSeen({ ...auth, notificationIds: displayedNotifica
 
 - Declare only types/routes the application handles. Re-registration advances the generation and cancels
   old pending deliveries; calling legacy `registerExpoToken` resets capabilities to v1.
-- The deployed v2 settings document has `schemaVersion: 2`. Replacement requires the nine original fields;
-  optional `likesAndReplies` preserves its saved value when omitted, while explicit false disables it.
+- The v2 settings document has `schemaVersion: 2`. Replacement requires the nine original fields.
+  Omitting either `likesAndReplies` or `creatorEarnings` preserves its saved value. Explicit `false` disables it.
+  Older servers omit `creatorEarnings`. Leave it absent when updating other settings on those servers.
   Copy the current document and change only the user's choice. Settings and subscription revisions are independent.
   On `MOBILE_ERROR_CODES.NOTIFICATION_REVISION_CONFLICT` (6203), re-read and merge only the current user change.
 - A subscription update selects exactly one operation; omit the other operations and the SDK sends them as `null`. Successful subscription
@@ -627,6 +636,19 @@ await mobile.markNotificationsSeen({ ...auth, notificationIds: displayedNotifica
 `tip_replied` route to `tip_thread`; `feed_liked` can route to either `feed_thread` or `tip_thread`,
 and `feed_replied` routes to `feed_thread`. New notification data uses payload version 2 and template
 version 1. Push eligibility requires both a declared type and route; Inbox filters only by type.
+
+Both `following_post` and `post_trade` open the original post via `feed_thread` with `rootItemId` and
+`replyItemId: null`. A route-only Inbox item can omit `title` and `body`. For both push and Inbox,
+check the notification type before navigating.
+
+| Type | Wallet preference (default on) | Opening the post |
+| --- | --- | --- |
+| `following_post` | `followingPosts` (`following_posts`), independent of `followingTrades` | Public. The recipient wallet need not be connected. |
+| `post_trade` | `creatorEarnings` (`creator_earnings`), only for this wallet's credited earnings | Private. Require a connected wallet matching `recipientWallet` case-insensitively. |
+
+Add each supported type to the device's `typeIds` and Inbox `supportedTypes` and declare `feed_thread`
+in `routes`. Re-register devices after an upgrade. An unknown type rejects the entire registration
+with HTTP 400 (6201). Use the credited amount in the server's notification text without recalculating it.
 
 For a `tip_thread` route with an `originPostId`, open that root with
 `anchorTipItemId: route.feedItemId`, then find any `replyItemId` inside the group. On original 6313 or

@@ -11,7 +11,11 @@ import { createWalletClient, http, recoverTypedDataAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { ink } from 'viem/chains';
 import { MobileClient } from './MobileClient';
-import { mapMobileNotificationRoute } from './dataMappers';
+import {
+  mapMobileNotificationRoute,
+  mapMobileNotificationSettingsToServer,
+  mapMobileNotificationSettingsV2,
+} from './dataMappers';
 import {
   canonicalizeMobileInner,
   getMobilePayloadHash,
@@ -906,6 +910,47 @@ describe('[mobile-client]: notification v2 responses and failures', () => {
         schema_version: 1,
         categories: [{ category: 'order_fill', enabled: true, scopes: [] }],
       },
+    });
+  });
+});
+
+describe('[mobile-client]: notification v2 settings mapping', () => {
+  it.each([true, false])(
+    'round-trips creatorEarnings=%s independently of followed posts and interactions',
+    (creatorEarnings) => {
+      const wire = {
+        ...serverSettings.settings,
+        following_posts: !creatorEarnings,
+        likes_and_replies: !creatorEarnings,
+        creator_earnings: creatorEarnings,
+      };
+      const mapped = mapMobileNotificationSettingsV2({
+        ...serverSettings,
+        settings: wire,
+      });
+      expect(mapped.settings).toStrictEqual({
+        ...settings.settings,
+        followingPosts: !creatorEarnings,
+        likesAndReplies: !creatorEarnings,
+        creatorEarnings,
+      });
+      expect(
+        mapMobileNotificationSettingsToServer(mapped.settings),
+      ).toStrictEqual(wire);
+    },
+  );
+
+  it('keeps creator earnings omitted when updating an older settings document', () => {
+    const mapped = mapMobileNotificationSettingsV2(serverSettings);
+    expect(mapped.settings).not.toHaveProperty('creatorEarnings');
+    expect(
+      mapMobileNotificationSettingsToServer({
+        ...mapped.settings,
+        likesAndReplies: false,
+      }),
+    ).toStrictEqual({
+      ...serverSettings.settings,
+      likes_and_replies: false,
     });
   });
 });

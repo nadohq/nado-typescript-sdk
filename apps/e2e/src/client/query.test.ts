@@ -277,10 +277,12 @@ void describe('[client]: queries', { timeout: TEST_TIMEOUTS.LONG }, () => {
 
   void describe('open order queries', () => {
     before(async () => {
-      const marketPrice = await nadoClient.market.getLatestMarketPrice({
-        productId: TEST_PRODUCT_IDS.SPOT_BTC,
-      });
-      const farPrice = marketPrice.ask.multipliedBy(1.15).decimalPlaces(0);
+      // The engine bounds order prices by the oracle, not the book, so a thin testnet ask can sit outside it.
+      const markets = await nadoClient.market.getAllMarkets();
+      const oraclePrice = markets.find(
+        (m) => m.productId === TEST_PRODUCT_IDS.SPOT_BTC,
+      )!.product.oraclePrice;
+      const farPrice = oraclePrice.multipliedBy(1.1).decimalPlaces(0);
 
       await nadoClient.market.placeOrder({
         productId: TEST_PRODUCT_IDS.SPOT_BTC,

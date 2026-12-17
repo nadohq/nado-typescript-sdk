@@ -24,6 +24,7 @@ import {
   IndexerServerProductSnapshot,
   IndexerServerSnapshotsInterval,
   IndexerServerSocialAccount,
+  IndexerServerTraderVolumeTierInfo,
   IndexerServerTx,
 } from './serverModelTypes';
 
@@ -266,6 +267,14 @@ export interface IndexerServerListSocialAccountsBatchParams {
 export type IndexerServerRevokeSocialAccountParams =
   IndexerServerSocialConnectParams;
 
+/**
+ * Params for the `trader_volume_tiers` query.
+ */
+export interface IndexerServerTraderVolumeTiersParams {
+  /** Wallet addresses to look up */
+  addresses: string[];
+}
+
 export interface IndexerServerFastWithdrawalSignatureParams {
   /**
    * The submission index of the WithdrawCollateral tx to be used for fast withdraw.
@@ -345,6 +354,7 @@ export interface IndexerServerQueryRequestByType {
   list_social_accounts: IndexerServerListSocialAccountsParams;
   list_social_accounts_batch: IndexerServerListSocialAccountsBatchParams;
   revoke_social_account: IndexerServerRevokeSocialAccountParams;
+  trader_volume_tiers: IndexerServerTraderVolumeTiersParams;
 }
 
 export type IndexerServerQueryRequestType =
@@ -785,6 +795,20 @@ export interface IndexerServerSocialAccountsBatchResponse {
   accounts: Record<string, IndexerServerSocialAccount[]>;
 }
 
+/**
+ * Response for the `trader_volume_tiers` query, covering the most recently completed week.
+ */
+export interface IndexerServerTraderVolumeTiersResponse {
+  /** Unix timestamp in seconds, start of the ranked week */
+  start_time: string;
+  /** Unix timestamp in seconds, end of the ranked week (exclusive) */
+  end_time: string;
+  /** Number of ranked wallets for the week */
+  wallet_count: number;
+  /** Keyed by lowercase address. `null` when the wallet is unranked for the week. */
+  tiers: Record<string, IndexerServerTraderVolumeTierInfo | null>;
+}
+
 // Response
 export interface IndexerServerQueryResponseByType {
   account_snapshots: IndexerServerMultiSubaccountSnapshotsResponse;
@@ -833,6 +857,7 @@ export interface IndexerServerQueryResponseByType {
   list_social_accounts: IndexerServerSocialAccountsResponse;
   list_social_accounts_batch: IndexerServerSocialAccountsBatchResponse;
   revoke_social_account: IndexerServerSocialAccountsResponse;
+  trader_volume_tiers: IndexerServerTraderVolumeTiersResponse;
 }
 
 /**
