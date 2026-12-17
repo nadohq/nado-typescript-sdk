@@ -32,7 +32,7 @@ Core type definitions: `ChainEnv`, market/subaccount/order/product types, `Walle
 
 ### `utils`
 
-- **Math**: `toBigNumber`, `BigNumbers`, `sumBigNumberBy`, `toBigInt`, `toIntegerString`, `clampBigNumber`, decimal adjustment
+- **Math**: `toBigNumber`, `BigNumbers`, `sumBigNumberBy`, `toBigInt`, `toDecimalString`, `toIntegerString`, `clampBigNumber`, decimal adjustment
 - **Orders**: nonce generation, appendix packing/unpacking, `recvTime`
 - **Bytes**: `bytes32` encoding/decoding, hex validation, address validation
 - **Errors**: `WalletNotProvidedError`

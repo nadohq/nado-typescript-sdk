@@ -6,4 +6,5 @@ export * from './rounding';
 export * from './roundToIncrement';
 export * from './sumBigNumberBy';
 export * from './toBigInt';
+export * from './toDecimalString';
 export * from './toIntegerString';

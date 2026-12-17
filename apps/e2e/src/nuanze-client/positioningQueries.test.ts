@@ -1,4 +1,5 @@
 import {
+  NUANZE_COHORT_KEYS,
   NUANZE_MARGIN_KINDS,
   NUANZE_MIN_POSITION_USDS,
   NUANZE_OPEN_POSITION_SORT_DIRECTIONS,
@@ -8,6 +9,7 @@ import {
   NuanzeMarketVenue,
   NuanzeOpenPosition,
   NuanzeOpenPositionSortDirection,
+  NuanzePositionLeg,
   NuanzeServerFailureError,
 } from '@nadohq/nuanze-client';
 import { subaccountToHex } from '@nadohq/shared';
@@ -329,6 +331,263 @@ void describe(
       }
     });
 
+    void test('filters, orders and counts market positions', async () => {
+      const unfiltered = await ctx.nuanze.getMarketPositions({
+        ticker,
+        venue,
+        limit: 200,
+      });
+      assert.ok(
+        Number.isSafeInteger(unfiltered.totalCount) &&
+          unfiltered.totalCount >= unfiltered.positions.length,
+        'totalCount should cover at least the returned page',
+      );
+      assert.equal(
+        unfiltered.nextCursor === null,
+        unfiltered.totalCount === unfiltered.positions.length,
+        'totalCount should exceed the page exactly when more pages follow',
+      );
+      const entryPrices = unfiltered.positions
+        .map((position) => position.entryPrice)
+        .filter((entryPrice): entryPrice is BigNumber => entryPrice !== null);
+      assert.ok(entryPrices.length > 0, 'expected a leg with an entry price');
+      const minEntryPrice = BigNumber.min(...entryPrices);
+      const maxEntryPrice = BigNumber.max(...entryPrices);
+      const minNotional = new BigNumber(1000);
+
+      const winners = await ctx.nuanze.getMarketPositions({
+        ticker,
+        venue,
+        limit: 200,
+        side: 'long',
+        pnl: 'profit',
+        minEntryPrice,
+        maxEntryPrice,
+        minNotional,
+        sortBy: 'entryPrice',
+        sortDirection: 'asc',
+      });
+      debugPrint('Winning longs by entry price', {
+        totalCount: winners.totalCount,
+        first: winners.positions[0],
+      });
+
+      assert.ok(winners.totalCount <= unfiltered.totalCount);
+      assertArrayElements(
+        winners.positions,
+        assertMarketPositionShape,
+        'winners.positions',
+      );
+      assertNullsLastOrder(
+        winners.positions.map((position) => position.entryPrice),
+        'asc',
+        'entryPrice asc',
+      );
+      for (const position of winners.positions) {
+        assert.equal(position.side, 'long');
+        // The filter reads the unrounded PnL, so a leg just above zero can show as zero.
+        assert.ok(position.upnl.gte(0), 'pnl=profit keeps winning legs only');
+        // The response rounds entry price to the market tick while the filter compares the exact
+        // value, so the bounds are checked with a small allowance.
+        assert.ok(position.entryPrice !== null);
+        assert.ok(
+          position.entryPrice.gte(minEntryPrice.times(0.999)) &&
+            position.entryPrice.lte(maxEntryPrice.times(1.001)),
+          `entry price ${position.entryPrice.toFixed()} should be within the requested range`,
+        );
+        assert.ok(position.notional.abs().gte(minNotional));
+      }
+
+      const losers = await ctx.nuanze.getMarketPositions({
+        ticker,
+        venue,
+        limit: 200,
+        side: 'short',
+        pnl: 'loss',
+        sortBy: 'liquidationPrice',
+        sortDirection: 'asc',
+      });
+      debugPrint('Losing shorts by liquidation price', {
+        totalCount: losers.totalCount,
+        first: losers.positions[0],
+      });
+
+      assert.ok(losers.totalCount <= unfiltered.totalCount);
+      assertArrayElements(
+        losers.positions,
+        assertMarketPositionShape,
+        'losers.positions',
+      );
+      assertNullsLastOrder(
+        losers.positions.map((position) => position.liquidationPrice),
+        'asc',
+        'liquidationPrice asc',
+      );
+      for (const position of losers.positions) {
+        assert.equal(position.side, 'short');
+        assert.ok(position.upnl.lte(0), 'pnl=loss keeps losing legs only');
+      }
+    });
+
+    void test('filters market positions by trader search, cohort and leaderboard rank', async (context) => {
+      const unfiltered = await ctx.nuanze.getMarketPositions({
+        ticker,
+        venue,
+        limit: 200,
+        sortBy: 'margin',
+      });
+      assertNullsLastOrder(
+        unfiltered.positions.map((position) => position.margin),
+        'desc',
+        'margin desc',
+      );
+      const [sample] = unfiltered.positions;
+      if (!sample) {
+        context.skip(`no open positions in ${ticker}`);
+        return;
+      }
+
+      const bySearch = await ctx.nuanze.getMarketPositions({
+        ticker,
+        venue,
+        limit: 200,
+        search: sample.subaccountOwner.toUpperCase(),
+      });
+      debugPrint('Market positions by trader search', bySearch);
+      assert.ok(bySearch.totalCount >= 1);
+      assert.ok(
+        bySearch.positions.some(
+          (position) => positionLegKey(position) === positionLegKey(sample),
+        ),
+        'search by address should find the sampled leg, whatever the case',
+      );
+      for (const position of bySearch.positions) {
+        assert.equal(position.subaccountOwner, sample.subaccountOwner);
+      }
+
+      // Cohort and leaderboard rank combine: legs of the 30d top 100 within one cohort.
+      const withCohort = unfiltered.positions.find(
+        (position) => position.cohort !== null,
+      );
+      const topRanked = await ctx.nuanze.getMarketPositions({
+        ticker,
+        venue,
+        limit: 200,
+        leaderboardMaxRank: 100,
+        leaderboardTimeframe: '30d',
+        ...(withCohort?.cohort ? { cohort: withCohort.cohort } : {}),
+      });
+      debugPrint('Market positions of the 30d top 100', {
+        cohort: withCohort?.cohort,
+        totalCount: topRanked.totalCount,
+      });
+      assert.ok(topRanked.totalCount <= unfiltered.totalCount);
+      // An isolated leg belongs to its parent subaccount, so legs are counted per owner.
+      const rankedOwners = new Set(
+        topRanked.positions.map((position) => position.subaccountOwner),
+      );
+      assert.ok(rankedOwners.size <= 100);
+      if (withCohort?.cohort) {
+        for (const position of topRanked.positions) {
+          assert.equal(position.cohort, withCohort.cohort);
+        }
+      }
+    });
+
+    void test('filters market positions to subaccounts a trader follows', async () => {
+      // A subaccount that follows nobody keeps no leg.
+      const followsNobody = await ctx.nuanze.getMarketPositions({
+        ticker,
+        venue,
+        limit: 200,
+        followedBy: subaccountToHex({
+          subaccountOwner: '0x000000000000000000000000000000000000dead',
+          subaccountName: 'default',
+        }),
+      });
+      assert.equal(followsNobody.totalCount, 0);
+      assert.deepEqual(followsNobody.positions, []);
+
+      // No endpoint lists who follows a trader with a leg in this market, so such a follower is
+      // looked for among the top traders and only checked when one turns up.
+      const board = await ctx.nuanze.getSubaccountLeaderboard({ limit: 2 });
+      for (const item of board.items) {
+        const followed = await ctx.nuanze.getMarketPositions({
+          ticker,
+          venue,
+          limit: 200,
+          followedBy: item.subaccountHex,
+        });
+        assertArrayElements(
+          followed.positions,
+          assertMarketPositionShape,
+          'followed.positions',
+        );
+        assert.ok(followed.totalCount >= followed.positions.length);
+        if (followed.totalCount > 0) {
+          debugPrint('Market positions followed by a trader', {
+            followedBy: item.subaccountHex,
+            totalCount: followed.totalCount,
+          });
+          break;
+        }
+      }
+    });
+
+    void test('binds market-position cursors to the filters', async () => {
+      const first = await ctx.nuanze.getMarketPositions({
+        ticker,
+        venue,
+        limit: 1,
+        side: 'long',
+      });
+      const { nextCursor } = first;
+      assertNonEmptyString(nextCursor, 'first.nextCursor');
+      assert.ok(nextCursor !== null);
+      assert.ok(
+        first.totalCount > first.positions.length,
+        'totalCount counts every matching leg, not the page',
+      );
+
+      try {
+        await ctx.nuanze.getMarketPositions({
+          ticker,
+          venue,
+          limit: 1,
+          side: 'short',
+          cursor: nextCursor,
+        });
+        assert.fail('expected CURSOR_FILTER_MISMATCH for changed filters');
+      } catch (error) {
+        assert.ok(
+          error instanceof NuanzeServerFailureError,
+          'should throw NuanzeServerFailureError',
+        );
+        assert.equal(error.errorCode, 'CURSOR_FILTER_MISMATCH');
+        assert.equal(error.httpStatus, 400);
+        assertNonEmptyString(error.requestId, 'error.requestId');
+      }
+    });
+
+    void test('rejects an entry price range that is upside down', async () => {
+      try {
+        await ctx.nuanze.getMarketPositions({
+          ticker,
+          venue,
+          minEntryPrice: 2,
+          maxEntryPrice: 1,
+        });
+        assert.fail('expected BAD_REQUEST for min above max');
+      } catch (error) {
+        assert.ok(
+          error instanceof NuanzeServerFailureError,
+          'should throw NuanzeServerFailureError',
+        );
+        assert.equal(error.errorCode, 'BAD_REQUEST');
+        assert.equal(error.httpStatus, 400);
+      }
+    });
+
     void test('lists globally ranked current open positions in both directions', async () => {
       for (const sortDirection of NUANZE_OPEN_POSITION_SORT_DIRECTIONS) {
         const response = await ctx.nuanze.getOpenPositions({
@@ -632,11 +891,24 @@ function assertMarketPositionShape(
   assertPositionLeverage(position, label);
   assertPositionOpenId(position, label);
   assertPositionTradingStyle(position, label);
+  if (position.liquidationPrice !== null) {
+    assertBigNumberFinite(
+      position.liquidationPrice,
+      `${label}.liquidationPrice`,
+    );
+    assert.ok(
+      position.liquidationPrice.gt(0),
+      `${label}.liquidationPrice must be positive`,
+    );
+  }
+  if (position.cohort !== null) {
+    assertEnumMember(position.cohort, NUANZE_COHORT_KEYS, `${label}.cohort`);
+  }
 }
 
 /** `tradingStyle` is the parent subaccount's label, or null when it has none. */
 function assertPositionTradingStyle(
-  position: NuanzeMarketPosition | NuanzeOpenPosition,
+  position: NuanzePositionLeg,
   label: string,
 ): void {
   if (position.tradingStyle !== null) {
@@ -653,7 +925,7 @@ function assertPositionTradingStyle(
  * the leg. `openedAt` is null exactly then.
  */
 function assertPositionOpenId(
-  position: NuanzeMarketPosition | NuanzeOpenPosition,
+  position: NuanzePositionLeg,
   label: string,
 ): void {
   if (position.positionId === null) {
@@ -666,7 +938,7 @@ function assertPositionOpenId(
 }
 
 function assertPositionLeverage(
-  position: NuanzeMarketPosition | NuanzeOpenPosition,
+  position: NuanzePositionLeg,
   label: string,
 ): void {
   if (position.marginKind === 'cross' || position.margin === null) {
@@ -679,7 +951,7 @@ function assertPositionLeverage(
 }
 
 function assertPositionIdentity(
-  position: NuanzeMarketPosition | NuanzeOpenPosition,
+  position: NuanzePositionLeg,
   label: string,
 ): void {
   if (position.username !== null) {
@@ -693,10 +965,7 @@ function assertPositionIdentity(
   }
 }
 
-function assertPositionShape(
-  position: NuanzeMarketPosition | NuanzeOpenPosition,
-  label: string,
-): void {
+function assertPositionShape(position: NuanzePositionLeg, label: string): void {
   assert.match(
     position.subaccountOwner,
     /^0x[0-9a-f]{40}$/,
@@ -744,7 +1013,7 @@ function assertOpenPositionShape(
  * `sortBy: 'notional'` contract.
  */
 function assertAbsoluteNotionalOrder(
-  positions: NuanzeMarketPosition[],
+  positions: NuanzePositionLeg[],
   direction: NuanzeOpenPositionSortDirection,
   label: string,
 ): void {
@@ -758,8 +1027,34 @@ function assertAbsoluteNotionalOrder(
   }
 }
 
+/**
+ * Asserts values follow `direction` with every null after the last value, as the market-position
+ * sorts place legs that have no value for the ordering field.
+ */
+function assertNullsLastOrder(
+  values: (BigNumber | null)[],
+  direction: NuanzeOpenPositionSortDirection,
+  label: string,
+): void {
+  for (let i = 1; i < values.length; i++) {
+    const previous = values[i - 1];
+    const current = values[i];
+    if (previous === null) {
+      assert.equal(current, null, `${label}[${i}]: nulls should come last`);
+      continue;
+    }
+    if (current === null) {
+      continue;
+    }
+    assert.ok(
+      direction === 'desc' ? previous.gte(current) : previous.lte(current),
+      `${label}[${i - 1}] -> [${i}]: should be ${direction === 'desc' ? 'non-increasing' : 'non-decreasing'} (${previous.toFixed()} then ${current.toFixed()})`,
+    );
+  }
+}
+
 /** Identifies one position leg within a market: owner, subaccount, and margin mode. */
-function positionLegKey(position: NuanzeMarketPosition): string {
+function positionLegKey(position: NuanzePositionLeg): string {
   return `${position.subaccountOwner}:${position.subaccountName}:${position.marginKind}`;
 }
 

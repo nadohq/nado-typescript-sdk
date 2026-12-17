@@ -1855,6 +1855,7 @@ describe('nuanze display-space mappers', () => {
       symbol: 'SNDK-PERP',
       amount: toBigNumber('-2.5'),
       entryPrice: toBigNumber(800),
+      liquidationPrice: toBigNumber(1200),
       notional: toBigNumber(2000),
       upnl: toBigNumber(100),
       margin: toBigNumber(400),
@@ -1867,18 +1868,24 @@ describe('nuanze display-space mappers', () => {
     );
     expect(mapped.amount.toFixed()).toBe('-20');
     expect(mapped.entryPrice?.toFixed()).toBe('100');
+    expect(mapped.liquidationPrice?.toFixed()).toBe('150');
     expect(mapped.notional.toFixed()).toBe('2000');
     expect(mapped.upnl.toFixed()).toBe('100');
     expect(mapped.margin?.toFixed()).toBe('400');
 
-    // Null entryPrice stays null
-    const nullEntry = {
+    // Null entryPrice and liquidationPrice stay null
+    const nullPrices = {
       ...rawMarketPosition,
       entryPrice: null,
+      liquidationPrice: null,
     } as NuanzeMarketPosition;
-    expect(
-      mapNuanzeMarketPositionToDisplay(nullEntry, markets, PID).entryPrice,
-    ).toBeNull();
+    const mappedNullPrices = mapNuanzeMarketPositionToDisplay(
+      nullPrices,
+      markets,
+      PID,
+    );
+    expect(mappedNullPrices.entryPrice).toBeNull();
+    expect(mappedNullPrices.liquidationPrice).toBeNull();
 
     // OpenPosition uses embedded productId
     const rawOpenPosition = {
