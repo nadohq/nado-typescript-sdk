@@ -651,9 +651,10 @@ const mobile = new MobileClient({
   walletClient,
   loginSession: {
     getSession: () => session,
-    // Share one refresh between concurrent calls: a refresh token presented twice revokes the session.
     refreshSession: async () => {
-      if (!session) return;
+      if (!session) {
+        return;
+      }
       try {
         session = await mobile.refreshAuth(session.refreshToken);
         await saveSession(session);

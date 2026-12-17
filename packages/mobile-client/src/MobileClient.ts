@@ -417,8 +417,8 @@ export class MobileClient {
   }
 
   /**
-   * Rotates both tokens of a Login Session. Store the returned session: the old refresh token is spent, and the
-   * service revokes a session whose refresh token is presented twice.
+   * Rotates both tokens of a Login Session. Store the returned session: for 60 seconds the old refresh token
+   * returns the same new refresh token, and after that presenting it again revokes the session.
    *
    * @throws {MobileServerFailureError} If the session is gone (6904, 6905, 6906; see
    * {@link isMobileDeadLoginSessionError}), or on a transient failure such as HTTP 503.

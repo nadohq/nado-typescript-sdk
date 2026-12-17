@@ -2909,8 +2909,8 @@ export interface MobileLoginSessionOpts {
   getSession: () => MobileLoginSession | undefined;
   /**
    * Called once when the service refuses a request's access token. The client then reads `getSession` again
-   * and resends the request if the access token changed. Share one refresh between concurrent calls, because
-   * the service revokes a session whose refresh token is presented twice.
+   * and resends the request if the access token changed. Concurrent calls need no coordination: within 60
+   * seconds of a rotation the service answers the old refresh token with the same new one.
    */
   refreshSession?: () => Promise<void>;
 }
