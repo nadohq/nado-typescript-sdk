@@ -379,6 +379,11 @@ export interface MobileNotificationSettings {
    * the server defaults an unset preference to true.
    */
   likesAndReplies?: boolean;
+  /**
+   * Push notifications when this wallet earns a share of an attributed trade (`post_trade`).
+   * Defaults to true on supporting servers. Omit on writes to preserve the saved value.
+   */
+  creatorEarnings?: boolean;
 }
 
 /** Versioned settings document returned by v2 reads and writes. */
@@ -495,7 +500,7 @@ export interface MobileNotificationPayloadV2 {
   payloadVersion: 2;
   /** Logical notification UUID for click deduplication. */
   notificationId: string;
-  /** Intended wallet; private navigation must wait for this wallet to connect. */
+  /** Private notifications such as post_trade require this wallet even for a public Feed thread. */
   recipientWallet: Hex;
   /** Registered notification type. */
   typeId: MobileNotificationTypeId;
@@ -515,7 +520,7 @@ export interface MobileNotificationInboxItem {
   notificationId: string;
   /** Registered notification type. */
   typeId: MobileNotificationTypeId;
-  /** Navigation data, including rendered title/body for Tip and Feed notifications. */
+  /** Navigation data with rendered text only when supplied by the notification type. */
   data: MobileNotificationPayloadV2;
   /** Intent acceptance time in milliseconds. */
   createdAt: number;
@@ -888,7 +893,7 @@ export type GetMobileNotificationSettingsV2Params = MobileWithExpoTokenParams;
 export interface MobileUpdateNotificationSettingsV2Params extends MobileWithExpoTokenParams {
   /** Latest settings revision; stale values fail with 6203. */
   expectedRevision: number;
-  /** All nine original fields; omit likesAndReplies to preserve its saved value. */
+  /** All nine original fields. Omit likesAndReplies or creatorEarnings to preserve its saved value. */
   settings: MobileNotificationSettings;
 }
 

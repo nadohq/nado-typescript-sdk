@@ -361,6 +361,9 @@ export function mapMobileNotificationSettings(
     ...(server.likes_and_replies === undefined
       ? {}
       : { likesAndReplies: server.likes_and_replies }),
+    ...(server.creator_earnings === undefined
+      ? {}
+      : { creatorEarnings: server.creator_earnings }),
   };
 }
 
@@ -384,6 +387,9 @@ export function mapMobileNotificationSettingsToServer(
     ...(settings.likesAndReplies === undefined
       ? {}
       : { likes_and_replies: settings.likesAndReplies }),
+    ...(settings.creatorEarnings === undefined
+      ? {}
+      : { creator_earnings: settings.creatorEarnings }),
   };
 }
 

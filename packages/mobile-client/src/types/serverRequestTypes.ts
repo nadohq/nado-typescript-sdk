@@ -412,7 +412,7 @@ export interface MobileServerPublicExecuteRequestByType {
   update_notification_settings_v2: MobileServerWithExpoTokenParams & {
     /** Latest settings revision. */
     expected_revision: number;
-    /** Nine original fields, plus optional likes_and_replies; omission preserves its saved value. */
+    /** Nine required fields. Omitted likes_and_replies and creator_earnings retain their saved values. */
     settings: MobileServerNotificationSettings;
   };
 
