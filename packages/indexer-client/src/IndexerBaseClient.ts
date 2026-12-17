@@ -45,6 +45,7 @@ import {
   mapIndexerProductPayment,
   mapIndexerServerProduct,
   mapIndexerSocialAccount,
+  mapIndexerTraderVolumeTier,
   mapIndexerV2Symbols,
   mapIndexerV2Ticker,
   mapSnapshotsIntervalToServerParams,
@@ -124,6 +125,8 @@ import {
   GetIndexerReferralCodeResponse,
   GetIndexerSubaccountDDAParams,
   GetIndexerSubaccountDDAResponse,
+  GetIndexerTraderVolumeTiersParams,
+  GetIndexerTraderVolumeTiersResponse,
   GetIndexerV2SymbolsParams,
   GetIndexerV2SymbolsResponse,
   GetIndexerV2TickersParams,
@@ -1336,6 +1339,32 @@ export class IndexerBaseClient {
   }
 
   /**
+   * Gets volume tiers for the most recently completed week for multiple wallet addresses
+   * in a single request. Tiers rank mainnet trading volume in every environment.
+   *
+   * Results are keyed by lowercase address (`tiers[address.toLowerCase()]`);
+   * unranked addresses map to `null`.
+   *
+   * @param params - Query parameters including the wallet addresses.
+   */
+  async getTraderVolumeTiers(
+    params: GetIndexerTraderVolumeTiersParams,
+  ): Promise<GetIndexerTraderVolumeTiersResponse> {
+    const baseResponse = await this.rewardsQuery('trader_volume_tiers', {
+      addresses: params.addresses,
+    });
+
+    return {
+      startTime: toBigNumber(baseResponse.start_time),
+      endTime: toBigNumber(baseResponse.end_time),
+      walletCount: baseResponse.wallet_count,
+      tiers: mapValues(baseResponse.tiers, (tierInfo) =>
+        tierInfo ? mapIndexerTraderVolumeTier(tierInfo) : null,
+      ),
+    };
+  }
+
+  /**
    * Get tickers from the v2 indexer endpoint
    * @param params
    */
@@ -1385,7 +1414,7 @@ export class IndexerBaseClient {
 
   /**
    * Runs a query against the rewards endpoint, which serves leaderboard, points,
-   * cash incentives, private alpha, and social account queries
+   * cash incentives, private alpha, social account, and trader volume tier queries
    */
   protected rewardsQuery<TRequestType extends IndexerServerQueryRequestType>(
     requestType: TRequestType,

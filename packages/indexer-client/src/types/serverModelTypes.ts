@@ -6,7 +6,10 @@ import {
 } from '@nadohq/engine-client';
 import { EIP712OrderValues } from '@nadohq/shared';
 import { IndexerEventType } from './IndexerEventType';
-import { IndexerLeaderboardRankType } from './IndexerLeaderboardType';
+import {
+  IndexerLeaderboardRankType,
+  IndexerTraderVolumeTier,
+} from './IndexerLeaderboardType';
 import { NadoTx } from './NadoTx';
 
 export interface IndexerServerSnapshotsInterval {
@@ -323,6 +326,24 @@ export interface IndexerServerSocialAccount {
   username: string;
   display_name: string;
   profile_image_url: string;
+}
+
+/**
+ * A wallet's weekly volume tier, as returned by the `trader_volume_tiers` query.
+ */
+export interface IndexerServerTraderVolumeTierInfo {
+  /** Volume tier */
+  tier: IndexerTraderVolumeTier;
+  /** Display name of the tier, e.g. `Tornado` */
+  tier_name: string;
+  /** Rank by total volume among all ranked wallets for the week */
+  volume_rank: number;
+  /** Decimal-adjusted USD maker volume */
+  maker_volume: string;
+  /** Decimal-adjusted USD taker volume */
+  taker_volume: string;
+  /** Decimal-adjusted USD maker plus taker volume */
+  total_volume: string;
 }
 
 export interface IndexerServerLeaderboardTrackPosition {

@@ -62,6 +62,7 @@ import {
   IndexerServerProductPayment,
   IndexerServerSnapshotsInterval,
   IndexerServerSocialAccount,
+  IndexerServerTraderVolumeTierInfo,
   IndexerServerTx,
   IndexerServerV2MarketHours,
   IndexerServerV2Symbol,
@@ -69,6 +70,7 @@ import {
   IndexerSnapshotsIntervalParams,
   IndexerSocialAccountInfo,
   IndexerSpotBalance,
+  IndexerTraderVolumeTierInfo,
   IndexerV2MarketHours,
   IndexerV2Symbol,
   IndexerV2TickerResponse,
@@ -417,6 +419,25 @@ export function mapIndexerSocialAccount(
     username: account.username,
     displayName: account.display_name,
     profileImageUrl: account.profile_image_url,
+  };
+}
+
+/**
+ * Maps a server volume tier to its client shape. Volumes are already decimal-adjusted.
+ *
+ * @param tierInfo - The server volume tier.
+ * @returns The client volume tier.
+ */
+export function mapIndexerTraderVolumeTier(
+  tierInfo: IndexerServerTraderVolumeTierInfo,
+): IndexerTraderVolumeTierInfo {
+  return {
+    tier: tierInfo.tier,
+    tierName: tierInfo.tier_name,
+    volumeRank: tierInfo.volume_rank,
+    makerVolume: toBigNumber(tierInfo.maker_volume),
+    takerVolume: toBigNumber(tierInfo.taker_volume),
+    totalVolume: toBigNumber(tierInfo.total_volume),
   };
 }
 
