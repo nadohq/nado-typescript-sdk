@@ -2831,8 +2831,8 @@ export interface MobileVerifyAuthParams {
 
 /**
  * Params for {@link MobileClient.login}. A `wallet` scope is signed by the owner wallet and authorizes any
- * non-isolated subaccount of it. A `subaccount` scope is signed by the linked signer, or the owner wallet when
- * there is none, and authorizes only that subaccount.
+ * non-isolated subaccount of it. A `subaccount` scope is signed by the chosen `signer` and authorizes only that
+ * subaccount.
  */
 export type MobileLoginParams = MobileAuthOrigin & {
   /** Statement shown to the user. Defaults to {@link MOBILE_SIWE_STATEMENT}. */
@@ -2845,6 +2845,12 @@ export type MobileLoginParams = MobileAuthOrigin & {
     | ({
         /** Session bound to one subaccount. */
         scope: 'subaccount';
+        /**
+         * Who signs the SIWE message: the owner wallet or the client's linked signer. Throws
+         * `WalletNotProvidedError` when that signer is not set, so a missing linked signer never falls back to
+         * a wallet prompt.
+         */
+        signer: 'owner' | 'linkedSigner';
       } & Subaccount)
   );
 
@@ -2875,7 +2881,7 @@ export interface MobileLoginSessionMetadata {
 }
 
 /**
- * Tokens and metadata of a Login Session, as kept in a {@link MobileLoginSessionStore}.
+ * Tokens and metadata of a Login Session, as returned by {@link MobileClient.login}.
  */
 export interface MobileLoginSession {
   /** Short-lived access token sent as `Authorization: Bearer`. */
@@ -2891,15 +2897,20 @@ export interface MobileLoginSession {
 }
 
 /**
- * Persistent storage for the Login Session, e.g. secure device storage or browser storage. While it holds a
- * session, signed requests use `Authorization: Bearer` instead of an EIP-712 signature.
+ * How the client reads the app's Login Session. The app stores, refreshes and signs out the session; the client
+ * only reads it and holds no auth state.
  */
-export interface MobileLoginSessionStore {
-  /** Returns the stored session, or undefined when signed out. */
-  get():
-    | Promise<MobileLoginSession | undefined>
-    | MobileLoginSession
-    | undefined;
-  /** Replaces the stored session; undefined clears it. */
-  set(session: MobileLoginSession | undefined): Promise<void> | void;
+export interface MobileLoginSessionOpts {
+  /**
+   * Read once per signed request. A session that covers the request's subaccount sends it with
+   * `Authorization: Bearer`; otherwise the request is signed. Load the session before the first request that
+   * should use it, since the read is synchronous.
+   */
+  getSession: () => MobileLoginSession | undefined;
+  /**
+   * Called once when the service refuses a request's access token. The client then reads `getSession` again
+   * and resends the request if the access token changed. Share one refresh between concurrent calls, because
+   * the service revokes a session whose refresh token is presented twice.
+   */
+  refreshSession?: () => Promise<void>;
 }

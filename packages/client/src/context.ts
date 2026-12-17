@@ -7,7 +7,7 @@ import {
 import {
   MOBILE_CLIENT_ENDPOINTS,
   MobileClient,
-  MobileLoginSessionStore,
+  MobileLoginSessionOpts,
 } from '@nadohq/mobile-client';
 import { NUANZE_CLIENT_ENDPOINTS, NuanzeClient } from '@nadohq/nuanze-client';
 import { OTC_CLIENT_ENDPOINTS, OtcClient } from '@nadohq/otc-client';
@@ -61,8 +61,8 @@ interface NadoClientContextOpts {
   nuanzeEndpoint: string;
   otcEndpoint: string;
   clientType?: string;
-  // If provided, the mobile client authenticates with the stored Login Session instead of signing each request
-  mobileLoginSessionStore?: MobileLoginSessionStore;
+  // If provided, the mobile client authenticates with the app's Login Session instead of signing each request
+  mobileLoginSession?: MobileLoginSessionOpts;
 }
 
 /**
@@ -71,8 +71,8 @@ interface NadoClientContextOpts {
 interface NadoClientContextChainEnvOpts {
   chainEnv: ChainEnv;
   clientType?: string;
-  // If provided, the mobile client authenticates with the stored Login Session instead of signing each request
-  mobileLoginSessionStore?: MobileLoginSessionStore;
+  // If provided, the mobile client authenticates with the app's Login Session instead of signing each request
+  mobileLoginSession?: MobileLoginSessionOpts;
 }
 
 /**
@@ -110,14 +110,14 @@ export function createClientContext(
     nuanzeEndpoint,
     otcEndpoint,
     clientType,
-    mobileLoginSessionStore,
+    mobileLoginSession,
   } = ((): NadoClientContextOpts => {
     // Custom endpoint options
     if (!('chainEnv' in opts)) {
       return opts;
     }
 
-    const { chainEnv, clientType, mobileLoginSessionStore } = opts;
+    const { chainEnv, clientType, mobileLoginSession } = opts;
     return {
       contractAddresses: NADO_DEPLOYMENTS[chainEnv],
       engineEndpoint: ENGINE_CLIENT_ENDPOINTS[chainEnv],
@@ -128,7 +128,7 @@ export function createClientContext(
       nuanzeEndpoint: NUANZE_CLIENT_ENDPOINTS[chainEnv],
       otcEndpoint: OTC_CLIENT_ENDPOINTS[chainEnv],
       clientType,
-      mobileLoginSessionStore,
+      mobileLoginSession,
     };
   })();
   const { publicClient, walletClient, linkedSignerWalletClient } = accountOpts;
@@ -205,7 +205,7 @@ export function createClientContext(
       engineClient,
       indexerClient,
       clientType,
-      loginSessionStore: mobileLoginSessionStore,
+      loginSession: mobileLoginSession,
     }),
     // Nuanze is read-only and credential-free, so it takes no signer or client type
     nuanzeClient: new NuanzeClient({

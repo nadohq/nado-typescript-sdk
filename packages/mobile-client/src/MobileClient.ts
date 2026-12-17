@@ -142,7 +142,7 @@ import {
   MobileFollowMutationResult,
   MobileLoginParams,
   MobileLoginSession,
-  MobileLoginSessionStore,
+  MobileLoginSessionOpts,
   MobileLoginSessionTarget,
   MobileMarkNotificationsSeenParams,
   MobileMarkTipsSeenParams,
@@ -240,10 +240,7 @@ import {
 } from './types/serverRequestTypes';
 import { buildMobileFeedImageMultipart } from './utils/buildMobileFeedImageMultipart';
 import { MOBILE_FEED_IMAGE_MAX_REQUEST_BYTES } from './utils/feed';
-import {
-  getMobileLoginSessionCoversSubaccount,
-  isMobileDeadLoginSessionError,
-} from './utils/loginSession';
+import { getMobileLoginSessionCoversSubaccount } from './utils/loginSession';
 import {
   isMobileServerFailureResponse,
   isMobileServerSuccessResponse,
@@ -255,13 +252,6 @@ const REFRESHABLE_ACCESS_TOKEN_ERROR_CODES: readonly number[] = [
   MOBILE_ERROR_CODES.AUTH_ACCESS_TOKEN_EXPIRED,
   ...MOBILE_DEAD_LOGIN_SESSION_ERROR_CODES,
 ];
-
-// Keyed by store, not client: `NadoClient.setWalletClient` builds a new MobileClient on the same store, and two
-// clients that each send the same refresh token can get the session revoked for reuse.
-const loginSessionRefreshByStore = new WeakMap<
-  MobileLoginSessionStore,
-  Promise<MobileLoginSession>
->();
 
 /**
  * Options for constructing a {@link MobileClient}.
@@ -288,11 +278,11 @@ export interface MobileClientOpts {
    */
   clientType?: string;
   /**
-   * If provided, holds the Login Session. While it holds one that covers the request's subaccount (see
+   * If provided, reads the app's Login Session. While it returns one that covers the request's subaccount (see
    * {@link getMobileLoginSessionCoversSubaccount}), signed operations send `Authorization: Bearer` instead of
    * asking a wallet for an EIP-712 signature.
    */
-  loginSessionStore?: MobileLoginSessionStore;
+  loginSession?: MobileLoginSessionOpts;
 }
 
 /**
@@ -303,6 +293,12 @@ export interface MobileClientOpts {
 export class MobileClient {
   readonly opts: MobileClientOpts;
   readonly axiosInstance: AxiosInstance;
+  // The session a Bearer body was built for, so the send uses the session that was checked against its sender
+  // instead of a second read that could return another subaccount's session.
+  private readonly loginSessionByRequest = new WeakMap<
+    object,
+    MobileLoginSession
+  >();
 
   constructor(opts: MobileClientOpts) {
     this.opts = opts;
@@ -341,18 +337,20 @@ export class MobileClient {
 
   /**
    * Signs in with one SIWE signature: fetches a nonce, builds the message, signs it and verifies it. A
-   * `wallet` scope is signed by the owner wallet; a `subaccount` scope by the linked signer, or the owner
-   * wallet when there is none. The new session is written to the store.
+   * `wallet` scope is signed by the owner wallet; a `subaccount` scope by the `signer` it names. Returns the
+   * new session for the app to store.
    *
    * @throws {WalletNotProvidedError} If the required signer is not configured.
    * @throws {MobileServerFailureError} If the domain is not allowed (6901) or verification fails (6902).
    */
   async login(params: MobileLoginParams): Promise<MobileLoginSession> {
     const { walletClient, linkedSignerWalletClient } = this.opts;
-    const signer =
-      params.scope === 'wallet'
-        ? walletClient
-        : (linkedSignerWalletClient ?? walletClient);
+    const signer = (() => {
+      if (params.scope === 'subaccount' && params.signer === 'linkedSigner') {
+        return linkedSignerWalletClient;
+      }
+      return walletClient;
+    })();
     if (!signer) {
       throw new WalletNotProvidedError();
     }
@@ -402,7 +400,7 @@ export class MobileClient {
   }
 
   /**
-   * Last step of {@link login}, for signing outside the client. The new session is written to the store.
+   * Last step of {@link login}, for signing outside the client. Returns the new session for the app to store.
    *
    * @throws {MobileServerFailureError} If the message is not canonical (6900), the domain is not allowed
    * (6901), or verification fails (6902).
@@ -410,58 +408,36 @@ export class MobileClient {
   async verifyAuth(
     params: MobileVerifyAuthParams,
   ): Promise<MobileLoginSession> {
-    const session = mapMobileLoginSession(
+    return mapMobileLoginSession(
       await this.postAuth<MobileServerAuthTokenPairResponse>('verify', {
         message: params.message,
         signature: params.signature,
       }),
     );
-    await this.opts.loginSessionStore?.set(session);
-    return session;
   }
 
   /**
-   * Rotates the stored refresh token and writes the new tokens to the store. Concurrent calls share one
-   * request. Signed operations call this when the service refuses the access token, so callers rarely need it.
+   * Rotates both tokens of a Login Session. Store the returned session: the old refresh token is spent, and the
+   * service revokes a session whose refresh token is presented twice.
    *
-   * @throws {Error} If no Login Session is stored.
-   * @throws {MobileServerFailureError} If the session is gone (6904, 6905, 6906), in which case the store is
-   * cleared, or on a transient failure such as HTTP 503, in which case the tokens are kept. Either way a
-   * request that triggered the refresh fails with it and is not signed with the wallet instead.
+   * @throws {MobileServerFailureError} If the session is gone (6904, 6905, 6906; see
+   * {@link isMobileDeadLoginSessionError}), or on a transient failure such as HTTP 503.
    */
-  async refreshAuth(): Promise<MobileLoginSession> {
-    const store = this.opts.loginSessionStore;
-    if (!store) {
-      return this.refreshStoredLoginSession();
-    }
-    const pending = loginSessionRefreshByStore.get(store);
-    if (pending) {
-      return pending;
-    }
-    const refresh = this.refreshStoredLoginSession().finally(() => {
-      loginSessionRefreshByStore.delete(store);
-    });
-    loginSessionRefreshByStore.set(store, refresh);
-    return refresh;
+  async refreshAuth(refreshToken: string): Promise<MobileLoginSession> {
+    return mapMobileLoginSession(
+      await this.postAuth<MobileServerAuthTokenPairResponse>('refresh', {
+        refresh_token: refreshToken,
+      }),
+    );
   }
 
   /**
-   * Revokes the stored Login Session and clears the store, even if the request fails. Does nothing when no
-   * session is stored.
+   * Revokes a Login Session on the service.
    *
-   * @throws {MobileServerFailureError} If the service rejects the request; the store is still cleared.
+   * @throws {MobileServerFailureError} If the service rejects the request.
    */
-  async logout(): Promise<void> {
-    const store = this.opts.loginSessionStore;
-    const session = await store?.get();
-    if (!store || !session) {
-      return;
-    }
-    try {
-      await this.postAuth('logout', { refresh_token: session.refreshToken });
-    } finally {
-      await store.set(undefined);
-    }
+  async logout(refreshToken: string): Promise<void> {
+    await this.postAuth('logout', { refresh_token: refreshToken });
   }
 
   /*
@@ -2085,15 +2061,17 @@ export class MobileClient {
       subaccountOwner: params.subaccountOwner,
       subaccountName: params.subaccountName,
     };
-    const stored = await this.opts.loginSessionStore?.get();
+    const loginSession = this.opts.loginSession?.getSession();
     if (
-      stored &&
-      getMobileLoginSessionCoversSubaccount(stored.session, subaccount)
+      loginSession &&
+      getMobileLoginSessionCoversSubaccount(loginSession.session, subaccount)
     ) {
-      return {
+      const request = {
         ...(canonicalizeMobileInner(inner) as MobileSignedInnerByType<T>),
         sender: subaccountToHex(subaccount),
       };
+      this.loginSessionByRequest.set(request, loginSession);
+      return request;
     }
 
     // Use the linked signer if provided, otherwise use the default signer provided to the client
@@ -2258,42 +2236,31 @@ export class MobileClient {
       this.axiosInstance.post<unknown>(url, data, {
         headers: { ...headers, Authorization: `Bearer ${accessToken}` },
       });
-    const { accessToken } = await this.getStoredLoginSession();
-    const response = await send(accessToken);
+    const loginSession = this.loginSessionByRequest.get(body);
+    if (!loginSession) {
+      throw new Error(
+        'Unsigned Mobile request without a Login Session. Build it with getSignedRequest.',
+      );
+    }
+    const response = await send(loginSession.accessToken);
+    const refreshSession = this.opts.loginSession?.refreshSession;
     if (
+      !refreshSession ||
       !isMobileServerFailureResponse(response.data) ||
       !REFRESHABLE_ACCESS_TOKEN_ERROR_CODES.includes(response.data.error_code)
     ) {
       return response;
     }
-    const refreshed = await this.refreshAuth();
+    await refreshSession();
+    const refreshed = this.opts.loginSession?.getSession();
+    // Resend only with new tokens of the same session: a sign-in that replaced it may cover another subaccount.
+    if (
+      refreshed?.session.id !== loginSession.session.id ||
+      refreshed.accessToken === loginSession.accessToken
+    ) {
+      return response;
+    }
     return send(refreshed.accessToken);
-  }
-
-  private async refreshStoredLoginSession(): Promise<MobileLoginSession> {
-    const { refreshToken } = await this.getStoredLoginSession();
-    try {
-      const session = mapMobileLoginSession(
-        await this.postAuth<MobileServerAuthTokenPairResponse>('refresh', {
-          refresh_token: refreshToken,
-        }),
-      );
-      await this.opts.loginSessionStore?.set(session);
-      return session;
-    } catch (error) {
-      if (isMobileDeadLoginSessionError(error)) {
-        await this.opts.loginSessionStore?.set(undefined);
-      }
-      throw error;
-    }
-  }
-
-  private async getStoredLoginSession(): Promise<MobileLoginSession> {
-    const session = await this.opts.loginSessionStore?.get();
-    if (!session) {
-      throw new Error('No Mobile Login Session is stored. Call login first.');
-    }
-    return session;
   }
 
   private async postAuth<T extends MobileServerSuccessResponse>(

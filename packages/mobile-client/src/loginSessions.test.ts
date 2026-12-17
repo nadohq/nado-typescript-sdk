@@ -1,5 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
-import { Subaccount, subaccountToHex } from '@nadohq/shared';
+import {
+  Subaccount,
+  subaccountToHex,
+  WalletNotProvidedError,
+} from '@nadohq/shared';
 import { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { createWalletClient, http, zeroAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -9,7 +13,7 @@ import { buildSignedMobileRequest } from './signing';
 import {
   MOBILE_ERROR_CODES,
   MobileLoginSession,
-  MobileLoginSessionStore,
+  MobileLoginSessionOpts,
   MobileServerAuthTokenPairResponse,
   MobileServerFailureError,
   MobileServerFailureResponse,
@@ -106,17 +110,29 @@ function failure(errorCode: number): MobileServerFailureResponse {
   };
 }
 
-class MemoryStore implements MobileLoginSessionStore {
+/** The app side of a Login Session: keeps it in memory and refreshes it through the client, as an app would. */
+class MemoryLoginSession implements MobileLoginSessionOpts {
+  client: MobileClient | undefined;
+  refreshCount = 0;
+
   constructor(public value: MobileLoginSession | undefined) {}
 
-  get() {
-    return Promise.resolve(this.value);
-  }
+  getSession = () => this.value;
 
-  set(session: MobileLoginSession | undefined) {
-    this.value = session;
-    return Promise.resolve();
-  }
+  refreshSession = async () => {
+    this.refreshCount += 1;
+    if (!this.client || !this.value) {
+      return;
+    }
+    try {
+      this.value = await this.client.refreshAuth(this.value.refreshToken);
+    } catch (error) {
+      if (isMobileDeadLoginSessionError(error)) {
+        this.value = undefined;
+      }
+      throw error;
+    }
+  };
 }
 
 interface SentRequest {
@@ -137,6 +153,9 @@ function mockClient(
   holdFirst = 0,
 ) {
   const client = new MobileClient({ url, ...opts });
+  if (opts.loginSession instanceof MemoryLoginSession) {
+    opts.loginSession.client = client;
+  }
   const sent: SentRequest[] = [];
   const held: (() => void)[] = [];
   client.axiosInstance.defaults.adapter = async (
@@ -177,7 +196,7 @@ const submitTipResponse: MobileServerSubmitTipResponse & {
 describe('[mobile-client]: login sessions', () => {
   it('sends signed operations with the Bearer token instead of a signature', async () => {
     const { client, sent } = mockClient(
-      { loginSessionStore: new MemoryStore(storedSession(1)) },
+      { loginSession: new MemoryLoginSession(storedSession(1)) },
       ({ url }) =>
         url === '/query'
           ? {
@@ -213,13 +232,13 @@ describe('[mobile-client]: login sessions', () => {
   });
 
   it.each([
-    ['no store', undefined],
-    ['an empty store', new MemoryStore(undefined)],
-  ])('keeps the EIP-712 signed body with %s', async (_, loginSessionStore) => {
-    const { client, sent } = mockClient(
-      { walletClient, loginSessionStore },
-      () => ({ status: 200, data: { status: 'success' } }),
-    );
+    ['no Login Session option', undefined],
+    ['no session', new MemoryLoginSession(undefined)],
+  ])('keeps the EIP-712 signed body with %s', async (_, loginSession) => {
+    const { client, sent } = mockClient({ walletClient, loginSession }, () => ({
+      status: 200,
+      data: { status: 'success' },
+    }));
     const nonce = 1_800_000_000_000n << 20n;
 
     await client.setBio({ ...auth, nonce, bio: 'hello' });
@@ -240,9 +259,9 @@ describe('[mobile-client]: login sessions', () => {
   });
 
   it('refreshes once on 6903 and resends the same submit_tip body with the new token', async () => {
-    const store = new MemoryStore(storedSession(1));
+    const appSession = new MemoryLoginSession(storedSession(1));
     const { client, sent } = mockClient(
-      { loginSessionStore: store },
+      { loginSession: appSession },
       ({ url, authorization }) => {
         if (url === '/auth/refresh') {
           return { status: 200, data: tokenPair(2) };
@@ -277,40 +296,7 @@ describe('[mobile-client]: login sessions', () => {
     ]);
     expect(sent[1].data).toBe(JSON.stringify({ refresh_token: 'refresh-1' }));
     expect(sent[2].data).toBe(sent[0].data);
-    expect(store.value).toEqual(storedSession(2));
-  });
-
-  it('shares one refresh between concurrent 6903 responses', async () => {
-    const store = new MemoryStore(storedSession(1));
-    const { client, sent } = mockClient(
-      { loginSessionStore: store },
-      ({ url, authorization }) => {
-        if (url === '/auth/refresh') {
-          return { status: 200, data: tokenPair(2) };
-        }
-        return authorization === 'Bearer access-1'
-          ? { status: 401, data: failure(6903) }
-          : { status: 200, data: { status: 'success' } };
-      },
-      2,
-    );
-
-    await Promise.all([
-      client.setBio({ ...auth, bio: 'a' }),
-      client.setBio({ ...auth, bio: 'b' }),
-    ]);
-
-    expect(sent.filter(({ url }) => url === '/auth/refresh')).toHaveLength(1);
-    expect(
-      sent
-        .filter(({ url }) => url === '/execute')
-        .map(({ authorization }) => authorization),
-    ).toEqual([
-      'Bearer access-1',
-      'Bearer access-1',
-      'Bearer access-2',
-      'Bearer access-2',
-    ]);
+    expect(appSession.value).toEqual(storedSession(2));
   });
 
   it.each([
@@ -320,9 +306,9 @@ describe('[mobile-client]: login sessions', () => {
   ])(
     'refreshes once and resends when a request itself fails with %i',
     async (errorCode) => {
-      const store = new MemoryStore(storedSession(1));
+      const appSession = new MemoryLoginSession(storedSession(1));
       const { client, sent } = mockClient(
-        { walletClient, loginSessionStore: store },
+        { walletClient, loginSession: appSession },
         ({ url, authorization }) => {
           if (url === '/auth/refresh') {
             return { status: 200, data: tokenPair(2) };
@@ -342,7 +328,7 @@ describe('[mobile-client]: login sessions', () => {
         ['/auth/refresh', undefined],
         ['/execute', 'Bearer access-2'],
       ]);
-      expect(store.value).toEqual(storedSession(2));
+      expect(appSession.value).toEqual(storedSession(2));
     },
   );
 
@@ -351,11 +337,11 @@ describe('[mobile-client]: login sessions', () => {
     MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
     MOBILE_ERROR_CODES.AUTH_SESSION_EXPIRED,
   ])(
-    'clears the store and neither retries nor signs when the refresh fails with %i',
+    'neither retries nor signs when the refresh fails with %i',
     async (errorCode) => {
-      const store = new MemoryStore(storedSession(1));
+      const appSession = new MemoryLoginSession(storedSession(1));
       const { client, sent } = mockClient(
-        { walletClient, loginSessionStore: store },
+        { walletClient, loginSession: appSession },
         ({ url }) =>
           url === '/auth/refresh'
             ? { status: 401, data: failure(errorCode) }
@@ -369,38 +355,14 @@ describe('[mobile-client]: login sessions', () => {
       expect(isMobileDeadLoginSessionError(error)).toBe(true);
       expect((error as MobileServerFailureError).errorCode).toBe(errorCode);
       expect(sent.map(({ url }) => url)).toEqual(['/execute', '/auth/refresh']);
-      expect(store.value).toBeUndefined();
+      expect(appSession.value).toBeUndefined();
     },
   );
 
-  it('shares one refresh between two clients on the same store', async () => {
-    const store = new MemoryStore(storedSession(1));
-    const route: Route = ({ url, authorization }) => {
-      if (url === '/auth/refresh') {
-        return { status: 200, data: tokenPair(2) };
-      }
-      return authorization === 'Bearer access-1'
-        ? { status: 401, data: failure(6903) }
-        : { status: 200, data: { status: 'success' } };
-    };
-    const first = mockClient({ loginSessionStore: store }, route, 1);
-    const second = mockClient({ loginSessionStore: store }, route);
-
-    const firstBio = first.client.setBio({ ...auth, bio: 'a' });
-    await second.client.setBio({ ...auth, bio: 'b' });
-    await firstBio;
-
-    const refreshes = [...first.sent, ...second.sent].filter(
-      ({ url }) => url === '/auth/refresh',
-    );
-    expect(refreshes).toHaveLength(1);
-    expect(store.value).toEqual(storedSession(2));
-  });
-
   it('keeps the tokens and does not retry when the refresh is unavailable', async () => {
-    const store = new MemoryStore(storedSession(1));
+    const appSession = new MemoryLoginSession(storedSession(1));
     const { client, sent } = mockClient(
-      { walletClient, loginSessionStore: store },
+      { walletClient, loginSession: appSession },
       ({ url }) =>
         url === '/auth/refresh'
           ? {
@@ -414,16 +376,17 @@ describe('[mobile-client]: login sessions', () => {
       MobileServerFailureError,
     );
     expect(sent.map(({ url }) => url)).toEqual(['/execute', '/auth/refresh']);
-    expect(store.value).toEqual(storedSession(1));
+    expect(appSession.value).toEqual(storedSession(1));
   });
 
   it('drops the request from a transport error, so the tokens cannot be logged', async () => {
-    const store = new MemoryStore(storedSession(1));
+    const appSession = new MemoryLoginSession(storedSession(1));
     const client = new MobileClient({
       url,
       walletClient,
-      loginSessionStore: store,
+      loginSession: appSession,
     });
+    appSession.client = client;
     client.axiosInstance.defaults.adapter = (
       config: InternalAxiosRequestConfig,
     ) => {
@@ -450,14 +413,88 @@ describe('[mobile-client]: login sessions', () => {
     expect(error).toHaveProperty('code', AxiosError.ERR_NETWORK);
     expect(error).not.toHaveProperty('config');
     expect(error).not.toHaveProperty('request');
-    expect(store.value).toEqual(storedSession(1));
+    expect(appSession.value).toEqual(storedSession(1));
+  });
+
+  it('throws the refused response without resending when the refresh leaves the token unchanged', async () => {
+    const appSession = new MemoryLoginSession(storedSession(1));
+    appSession.refreshSession = () => {
+      appSession.refreshCount += 1;
+      return Promise.resolve();
+    };
+    const { client, sent } = mockClient({ loginSession: appSession }, () => ({
+      status: 401,
+      data: failure(6903),
+    }));
+
+    const error = await client
+      .setBio({ ...auth, bio: 'hello' })
+      .catch((e: unknown) => e);
+
+    expect((error as MobileServerFailureError).errorCode).toBe(6903);
+    expect(appSession.refreshCount).toBe(1);
+    expect(sent.map(({ url }) => url)).toEqual(['/execute']);
+  });
+
+  it('does not resend with a session that replaced the refused one', async () => {
+    const replacement = subaccountSession(sender);
+    const appSession = new MemoryLoginSession(storedSession(1));
+    appSession.refreshSession = () => {
+      appSession.value = {
+        ...replacement,
+        accessToken: 'access-other',
+        session: { ...replacement.session, id: 'other-session' },
+      };
+      return Promise.resolve();
+    };
+    const { client, sent } = mockClient({ loginSession: appSession }, () => ({
+      status: 401,
+      data: failure(6903),
+    }));
+
+    await expect(client.setBio({ ...auth, bio: 'hello' })).rejects.toThrow(
+      MobileServerFailureError,
+    );
+    expect(sent.map(({ authorization }) => authorization)).toEqual([
+      'Bearer access-1',
+    ]);
+  });
+
+  it('throws the refused response when the app gives no refreshSession', async () => {
+    const { client, sent } = mockClient(
+      { loginSession: { getSession: () => storedSession(1) } },
+      () => ({ status: 401, data: failure(6903) }),
+    );
+
+    await expect(client.setBio({ ...auth, bio: 'hello' })).rejects.toThrow(
+      MobileServerFailureError,
+    );
+    expect(sent.map(({ url }) => url)).toEqual(['/execute']);
+  });
+
+  it('throws before any request when the chosen signer is missing', async () => {
+    const { client, sent } = mockClient({ walletClient }, () => ({
+      status: 200,
+      data: { status: 'success' },
+    }));
+
+    await expect(
+      client.login({
+        domain: 'purps.app',
+        uri: 'https://purps.app',
+        scope: 'subaccount',
+        signer: 'linkedSigner',
+        ...subaccount,
+      }),
+    ).rejects.toThrow(WalletNotProvidedError);
+    expect(sent).toEqual([]);
   });
 
   it('signs a request for a subaccount the session does not cover', async () => {
     const { client, sent } = mockClient(
       {
         walletClient,
-        loginSessionStore: new MemoryStore(subaccountSession(sender)),
+        loginSession: new MemoryLoginSession(subaccountSession(sender)),
       },
       () => ({ status: 200, data: { status: 'success' } }),
     );

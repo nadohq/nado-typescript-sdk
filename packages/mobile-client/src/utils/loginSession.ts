@@ -26,8 +26,8 @@ export function getMobileLoginSessionCoversSubaccount(
 }
 
 /**
- * Whether an error means the Login Session is gone for good: the store is cleared and only a new SIWE sign-in
- * helps, so retrying the request is pointless.
+ * Whether an error means the Login Session is gone for good: only a new SIWE sign-in helps, so drop the
+ * stored session and don't retry the request.
  */
 export function isMobileDeadLoginSessionError(
   error: unknown,

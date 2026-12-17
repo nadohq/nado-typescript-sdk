@@ -55,8 +55,7 @@ export class NadoClient {
         nuanzeEndpoint: this.context.nuanzeClient.opts.url,
         otcEndpoint: this.context.otcClient.opts.url,
         clientType: this.context.clientType,
-        mobileLoginSessionStore:
-          this.context.mobileClient.opts.loginSessionStore,
+        mobileLoginSession: this.context.mobileClient.opts.loginSession,
       },
       {
         walletClient,

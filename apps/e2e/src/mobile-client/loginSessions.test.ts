@@ -3,8 +3,9 @@ import {
   MOBILE_ERROR_CODES,
   MobileAuthOrigin,
   MobileClient,
+  MobileLoginParams,
   MobileLoginSession,
-  MobileLoginSessionStore,
+  MobileLoginSessionOpts,
   MobilePublicProfile,
 } from '@nadohq/mobile-client';
 import { subaccountToHex, WalletNotProvidedError } from '@nadohq/shared';
@@ -38,43 +39,75 @@ const ORIGIN: MobileAuthOrigin = {
 };
 
 // The shared test wallet is capped at 25 Login Sessions, with the oldest evicted, and other environments may
-// hold sessions for it. Every session a test opens is revoked with `logout` after the test. Writes are limited
-// to setting the bio to its current value.
+// hold sessions for it. Every session a test opens and does not revoke itself is revoked with `logout` after the
+// test. Writes are limited to setting the bio to its current value.
+
+/** The app side of a Login Session: holds it and refreshes it through the client, as an app would. */
+interface AppLoginSession extends MobileLoginSessionOpts {
+  value: MobileLoginSession | undefined;
+}
 void describe(
   '[mobile-client]: login sessions',
   { timeout: TEST_TIMEOUTS.LONG },
   () => {
     let ctx: RunContext;
-    let openClients: MobileClient[] = [];
+    let ownerClient: MobileClient;
+    let openSessions: AppLoginSession[] = [];
 
     before(async () => {
       await delay(TEST_DELAYS.LONG);
       ctx = createTestContext();
+      ownerClient = new MobileClient({
+        url: ctx.endpoints.mobile,
+        walletClient: ctx.walletClient,
+      });
     });
 
     afterEach(async () => {
-      const clients = openClients;
-      openClients = [];
-      for (const client of clients) {
-        await client.logout();
+      const sessions = openSessions;
+      openSessions = [];
+      for (const { value } of sessions) {
+        if (value) {
+          await ownerClient.logout(value.refreshToken);
+        }
       }
     });
 
-    const createWalletSessionClient = (
-      store: MobileLoginSessionStore,
-    ): MobileClient => {
-      const client = new MobileClient({
-        url: ctx.endpoints.mobile,
-        walletClient: ctx.walletClient,
-        loginSessionStore: store,
-      });
-      openClients.push(client);
-      return client;
+    const createAppLoginSession = (
+      initial: MobileLoginSession | undefined,
+    ): AppLoginSession => {
+      const appSession: AppLoginSession = {
+        value: initial,
+        getSession: () => appSession.value,
+        refreshSession: async () => {
+          if (appSession.value) {
+            appSession.value = await ownerClient.refreshAuth(
+              appSession.value.refreshToken,
+            );
+          }
+        },
+      };
+      return appSession;
+    };
+
+    const signIn = async (params: MobileLoginParams) => {
+      const appSession = createAppLoginSession(await ownerClient.login(params));
+      openSessions.push(appSession);
+      return appSession;
     };
 
     // No wallet client: a request that fell back to EIP-712 signing would throw WalletNotProvidedError.
-    const createStoreOnlyClient = (store: MobileLoginSessionStore) =>
-      new MobileClient({ url: ctx.endpoints.mobile, loginSessionStore: store });
+    const createSessionOnlyClient = (loginSession: MobileLoginSessionOpts) =>
+      new MobileClient({ url: ctx.endpoints.mobile, loginSession });
+
+    const subaccountScope = (subaccountName: string) =>
+      ({
+        ...ORIGIN,
+        scope: 'subaccount',
+        signer: 'owner',
+        subaccountOwner: ctx.walletClient.account.address,
+        subaccountName,
+      }) as const;
 
     const getTestSender = (subaccountName: string) =>
       subaccountToHex({
@@ -110,10 +143,9 @@ void describe(
       assert.ok(Date.parse(nonce.expiresAt) > Date.parse(nonce.issuedAt));
     });
 
-    void test('signs in with a wallet session and stores it', async () => {
-      const store = createMemoryLoginSessionStore();
-      const client = createWalletSessionClient(store);
-      const session = await client.login({ ...ORIGIN, scope: 'wallet' });
+    void test('signs in with a wallet session', async () => {
+      const session = (await signIn({ ...ORIGIN, scope: 'wallet' })).value;
+      assertDefined(session, 'session');
       debugPrint('Wallet Login Session', session);
 
       const wallet = ctx.walletClient.account.address.toLowerCase();
@@ -129,18 +161,12 @@ void describe(
       assert.equal(session.session.signer, wallet);
       assert.equal(session.session.subaccount, null);
       assert.equal(session.session.chainId, ctx.chainId);
-      assert.deepEqual(await store.get(), session);
     });
 
     void test('signs in with an owner-signed subaccount session', async () => {
-      const store = createMemoryLoginSessionStore();
-      const client = createWalletSessionClient(store);
-      const session = await client.login({
-        ...ORIGIN,
-        scope: 'subaccount',
-        subaccountOwner: ctx.walletClient.account.address,
-        subaccountName: TEST_SUBACCOUNT_NAME,
-      });
+      const session = (await signIn(subaccountScope(TEST_SUBACCOUNT_NAME)))
+        .value;
+      assertDefined(session, 'session');
       debugPrint('Subaccount Login Session', session);
 
       const wallet = ctx.walletClient.account.address.toLowerCase();
@@ -152,7 +178,6 @@ void describe(
         session.session.subaccount,
         getTestSender(TEST_SUBACCOUNT_NAME).toLowerCase(),
       );
-      assert.deepEqual(await store.get(), session);
     });
 
     void test('signs queries and executes with the stored session instead of a wallet', async () => {
@@ -166,12 +191,9 @@ void describe(
         WalletNotProvidedError,
       );
 
-      const store = createMemoryLoginSessionStore();
-      await createWalletSessionClient(store).login({
-        ...ORIGIN,
-        scope: 'wallet',
-      });
-      const sessionOnly = createStoreOnlyClient(store);
+      const sessionOnly = createSessionOnlyClient(
+        await signIn({ ...ORIGIN, scope: 'wallet' }),
+      );
 
       const page = await sessionOnly.getTipsHistory({
         ...params,
@@ -190,15 +212,10 @@ void describe(
     });
 
     void test('reads, writes, refreshes and logs out with an owner-signed subaccount session', async () => {
-      const store = createMemoryLoginSessionStore();
-      const client = createWalletSessionClient(store);
-      const original = await client.login({
-        ...ORIGIN,
-        scope: 'subaccount',
-        subaccountOwner: ctx.walletClient.account.address,
-        subaccountName: TEST_SUBACCOUNT_NAME,
-      });
-      const sessionOnly = createStoreOnlyClient(store);
+      const appSession = await signIn(subaccountScope(TEST_SUBACCOUNT_NAME));
+      const original = appSession.value;
+      assertDefined(original, 'session');
+      const sessionOnly = createSessionOnlyClient(appSession);
       const params = getMobileSignedParams(ctx);
 
       const page = await sessionOnly.getTipsHistory({ ...params, limit: 1 });
@@ -208,7 +225,8 @@ void describe(
       assertNullableString(bio, 'bio');
       await sessionOnly.setBio({ ...params, bio: bio ?? '' });
 
-      const refreshed = await client.refreshAuth();
+      const refreshed = await ownerClient.refreshAuth(original.refreshToken);
+      appSession.value = refreshed;
       assert.notEqual(refreshed.refreshToken, original.refreshToken);
       assert.equal(refreshed.session.id, original.session.id);
       assert.equal(refreshed.session.scope, 'subaccount');
@@ -218,26 +236,31 @@ void describe(
       });
       assert.ok(Array.isArray(refreshedPage.tips));
 
-      await client.logout();
-      assert.equal(await store.get(), undefined);
+      await ownerClient.logout(refreshed.refreshToken);
+      appSession.value = undefined;
       await assertRejectsWithMobileErrorCode(
-        () =>
-          createStoreOnlyClient(
-            createMemoryLoginSessionStore(refreshed),
-          ).refreshAuth(),
+        () => ownerClient.refreshAuth(refreshed.refreshToken),
         MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
       );
     });
 
-    void test('signs requests for a subaccount the subaccount session does not cover', async () => {
-      const store = createMemoryLoginSessionStore();
-      const client = createWalletSessionClient(store);
-      await client.login({
-        ...ORIGIN,
-        scope: 'subaccount',
-        subaccountOwner: ctx.walletClient.account.address,
-        subaccountName: TEST_SUBACCOUNT_NAME,
+    void test('refreshes through the app and resends when the service refuses the access token', async () => {
+      const appSession = await signIn(subaccountScope(TEST_SUBACCOUNT_NAME));
+      const original = appSession.value;
+      assertDefined(original, 'session');
+      appSession.value = { ...original, accessToken: 'refused' };
+
+      const page = await createSessionOnlyClient(appSession).getTipsHistory({
+        ...getMobileSignedParams(ctx),
+        limit: 1,
       });
+      assert.ok(Array.isArray(page.tips));
+      assert.notEqual(appSession.value.refreshToken, original.refreshToken);
+      assert.equal(appSession.value.session.id, original.session.id);
+    });
+
+    void test('signs requests for a subaccount the subaccount session does not cover', async () => {
+      const appSession = await signIn(subaccountScope(TEST_SUBACCOUNT_NAME));
       const secondaryParams = {
         ...getMobileSignedParams(ctx),
         subaccountName: TEST_SECONDARY_SUBACCOUNT_NAME,
@@ -245,19 +268,25 @@ void describe(
       };
 
       await assert.rejects(
-        () => createStoreOnlyClient(store).getTipsHistory(secondaryParams),
+        () =>
+          createSessionOnlyClient(appSession).getTipsHistory(secondaryParams),
         WalletNotProvidedError,
       );
-      const page = await client.getTipsHistory(secondaryParams);
+      const page = await new MobileClient({
+        url: ctx.endpoints.mobile,
+        walletClient: ctx.walletClient,
+        loginSession: appSession,
+      }).getTipsHistory(secondaryParams);
       assert.ok(Array.isArray(page.tips));
     });
 
     void test('rotates both tokens on refresh', async () => {
-      const store = createMemoryLoginSessionStore();
-      const client = createWalletSessionClient(store);
-      const original = await client.login({ ...ORIGIN, scope: 'wallet' });
+      const appSession = await signIn({ ...ORIGIN, scope: 'wallet' });
+      const original = appSession.value;
+      assertDefined(original, 'session');
 
-      const refreshed = await client.refreshAuth();
+      const refreshed = await ownerClient.refreshAuth(original.refreshToken);
+      appSession.value = refreshed;
       debugPrint('Refreshed Login Session', refreshed);
       assert.notEqual(refreshed.accessToken, original.accessToken);
       assert.notEqual(refreshed.refreshToken, original.refreshToken);
@@ -266,9 +295,8 @@ void describe(
         refreshed.session.lastRefreshedAtMs >=
           original.session.lastRefreshedAtMs,
       );
-      assert.deepEqual(await store.get(), refreshed);
 
-      const page = await createStoreOnlyClient(store).getTipsHistory({
+      const page = await createSessionOnlyClient(appSession).getTipsHistory({
         ...getMobileSignedParams(ctx),
         limit: 1,
       });
@@ -276,19 +304,14 @@ void describe(
     });
 
     void test('revokes the session on logout', async () => {
-      const store = createMemoryLoginSessionStore();
-      const client = createWalletSessionClient(store);
-      const revoked = await client.login({ ...ORIGIN, scope: 'wallet' });
+      const revoked = await ownerClient.login({ ...ORIGIN, scope: 'wallet' });
 
-      await client.logout();
-      assert.equal(await store.get(), undefined);
+      await ownerClient.logout(revoked.refreshToken);
 
-      const staleStore = createMemoryLoginSessionStore(revoked);
       await assertRejectsWithMobileErrorCode(
-        () => createStoreOnlyClient(staleStore).refreshAuth(),
+        () => ownerClient.refreshAuth(revoked.refreshToken),
         MOBILE_ERROR_CODES.AUTH_SESSION_REVOKED,
       );
-      assert.equal(await staleStore.get(), undefined);
     });
 
     void test('rejects a nonce for a domain that is not allowlisted', async () => {
@@ -315,46 +338,28 @@ void describe(
     });
 
     void test('rejects a SIWE message that differs from the canonical form', async () => {
-      const store = createMemoryLoginSessionStore();
-      const client = createWalletSessionClient(store);
       const message = `${await buildTestWalletSiweMessage(ctx)}\n`;
       const signature = await ctx.walletClient.signMessage({ message });
 
       await assertRejectsWithMobileErrorCode(
-        () => client.verifyAuth({ message, signature }),
+        () => ownerClient.verifyAuth({ message, signature }),
         MOBILE_ERROR_CODES.AUTH_INVALID_REQUEST,
       );
-      assert.equal(await store.get(), undefined);
     });
 
     void test('rejects a SIWE message signed by another key', async () => {
-      const store = createMemoryLoginSessionStore();
-      const client = createWalletSessionClient(store);
       const message = await buildTestWalletSiweMessage(ctx);
       const signature = await privateKeyToAccount(
         generatePrivateKey(),
       ).signMessage({ message });
 
       await assertRejectsWithMobileErrorCode(
-        () => client.verifyAuth({ message, signature }),
+        () => ownerClient.verifyAuth({ message, signature }),
         MOBILE_ERROR_CODES.AUTH_UNAUTHORIZED,
       );
-      assert.equal(await store.get(), undefined);
     });
   },
 );
-
-function createMemoryLoginSessionStore(
-  initial?: MobileLoginSession,
-): MobileLoginSessionStore {
-  let session = initial;
-  return {
-    get: () => session,
-    set: (next) => {
-      session = next;
-    },
-  };
-}
 
 async function buildTestWalletSiweMessage(ctx: RunContext): Promise<string> {
   const wallet = ctx.walletClient.account.address;
