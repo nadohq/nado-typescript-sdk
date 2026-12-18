@@ -2,7 +2,8 @@
 
 HTTP client for the Nado mobile service API. Manages usernames, bios, avatars, public profile lookups,
 global and session-based trade feeds, the follower/following graph, privacy settings, and push notification
-devices/preferences. Public queries require no wallet; authenticated operations use EIP-712 + msgpack signing.
+devices/preferences. Public queries require no wallet; authenticated operations use EIP-712 + msgpack signing,
+or a SIWE Login Session when one is stored.
 
 [Full SDK Documentation](https://nadohq.github.io/nado-typescript-sdk/index.html)
 
@@ -657,6 +658,76 @@ On 6312, open a fresh session for the original target and use the returned viewe
 `feed_thread` uses `rootItemId` and optional `replyItemId` as `anchorReplyId`. Show unavailable
 content when the target cannot be read.
 Tip receipt read state, Inbox read state, and push delivery are independent.
+
+### Login Sessions
+
+One SIWE signature at login replaces the per-request EIP-712 signature. The app stores, refreshes and signs out
+the session (secure device storage on mobile, browser storage on web); the client only reads it through
+`loginSession`:
+
+```ts
+let session: MobileLoginSession | undefined = await loadSession();
+
+const mobile = new MobileClient({
+  url: MOBILE_CLIENT_ENDPOINTS.inkMainnet,
+  walletClient,
+  loginSession: {
+    getSession: () => session,
+    refreshSession: async (mobileClient) => {
+      if (!session) {
+        return;
+      }
+      try {
+        session = await mobileClient.refreshAuth(session.refreshToken);
+        await saveSession(session);
+      } catch (error) {
+        if (isMobileDeadLoginSessionError(error)) {
+          session = undefined;
+          await deleteSession();
+        }
+        throw error;
+      }
+    },
+  },
+});
+
+// Wallet-wide owner session, signed by `walletClient`
+session = await mobile.login({ domain: 'purps.app', uri: 'https://purps.app', scope: 'wallet' });
+// Or a session bound to one subaccount, signed by the owner wallet or the linked signer
+session = await mobile.login({
+  domain: 'purps.app',
+  uri: 'https://purps.app',
+  scope: 'subaccount',
+  signer: 'linkedSigner',
+  subaccountOwner: walletClient.account.address,
+  subaccountName: 'default',
+});
+```
+
+`domain` and `uri` must be on the service allowlist; in a browser `uri` must equal the page origin. With
+`createNadoClient`, pass `mobileLoginSession` next to `chainEnv`. `login` throws `WalletNotProvidedError` when the
+chosen `signer` is not set; it never falls back to the other one.
+
+`getSession` is read once per signed request. When it returns a session that covers the request's subaccount,
+every signed query and execute (including `submitTip` and image uploads) sends `Authorization: Bearer
+<accessToken>` with `sender` and without `signature` / `nonce`, and asks no wallet to sign. The signing params
+(`chainId`, `verifyingAddr`, `nonce`) are then unused. `submitTip` still needs the owner-signed withdrawal. A
+`wallet` session covers every non-isolated subaccount of its wallet, a `subaccount` session only its own;
+`getMobileLoginSessionCoversSubaccount` applies the same rule. Otherwise requests are signed as before. The read
+is synchronous, so load the session before the first request that should use it.
+
+- An access token the service refuses (`AUTH_ACCESS_TOKEN_EXPIRED`, 6903, or `AUTH_INVALID_TOKEN` (6904),
+  `AUTH_SESSION_REVOKED` (6905) or `AUTH_SESSION_EXPIRED` (6906) on the request itself) makes the client await
+  `refreshSession`, read `getSession` again and resend the same body once if the same session now has a new
+  access token. The service checks the token before running the operation, so the resend cannot apply a write
+  twice. Otherwise, or without `refreshSession`, the refused response is thrown, and the request is not signed
+  with the wallet instead.
+- `refreshAuth(refreshToken)` rotates both tokens and returns the new session. `isMobileDeadLoginSessionError`
+  matches the 6904, 6905 and 6906 failures that mean the session is gone; drop it and call `login` again. Any
+  other failure, such as HTTP 503 or a network error, leaves the session usable.
+- `logout(refreshToken)` revokes the session on the service; the app deletes its copy.
+- For signing outside the client, use `getAuthNonce`, `buildMobileSiweMessage` and `verifyAuth`. Copy the
+  nonce response's `issuedAt` and `expiresAt` unchanged into the message.
 
 ### Linked Signers
 

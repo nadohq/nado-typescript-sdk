@@ -4,7 +4,11 @@ import {
   IndexerClient,
   REWARDS_CLIENT_ENDPOINTS,
 } from '@nadohq/indexer-client';
-import { MOBILE_CLIENT_ENDPOINTS, MobileClient } from '@nadohq/mobile-client';
+import {
+  MOBILE_CLIENT_ENDPOINTS,
+  MobileClient,
+  MobileLoginSessionOpts,
+} from '@nadohq/mobile-client';
 import { NUANZE_CLIENT_ENDPOINTS, NuanzeClient } from '@nadohq/nuanze-client';
 import { OTC_CLIENT_ENDPOINTS, OtcClient } from '@nadohq/otc-client';
 import {
@@ -57,6 +61,8 @@ interface NadoClientContextOpts {
   nuanzeEndpoint: string;
   otcEndpoint: string;
   clientType?: string;
+  // If provided, the mobile client authenticates with the app's Login Session instead of signing each request
+  mobileLoginSession?: MobileLoginSessionOpts;
 }
 
 /**
@@ -65,6 +71,8 @@ interface NadoClientContextOpts {
 interface NadoClientContextChainEnvOpts {
   chainEnv: ChainEnv;
   clientType?: string;
+  // If provided, the mobile client authenticates with the app's Login Session instead of signing each request
+  mobileLoginSession?: MobileLoginSessionOpts;
 }
 
 /**
@@ -102,13 +110,14 @@ export function createClientContext(
     nuanzeEndpoint,
     otcEndpoint,
     clientType,
+    mobileLoginSession,
   } = ((): NadoClientContextOpts => {
     // Custom endpoint options
     if (!('chainEnv' in opts)) {
       return opts;
     }
 
-    const { chainEnv, clientType } = opts;
+    const { chainEnv, clientType, mobileLoginSession } = opts;
     return {
       contractAddresses: NADO_DEPLOYMENTS[chainEnv],
       engineEndpoint: ENGINE_CLIENT_ENDPOINTS[chainEnv],
@@ -119,6 +128,7 @@ export function createClientContext(
       nuanzeEndpoint: NUANZE_CLIENT_ENDPOINTS[chainEnv],
       otcEndpoint: OTC_CLIENT_ENDPOINTS[chainEnv],
       clientType,
+      mobileLoginSession,
     };
   })();
   const { publicClient, walletClient, linkedSignerWalletClient } = accountOpts;
@@ -195,6 +205,7 @@ export function createClientContext(
       engineClient,
       indexerClient,
       clientType,
+      loginSession: mobileLoginSession,
     }),
     // Nuanze is read-only and credential-free, so it takes no signer or client type
     nuanzeClient: new NuanzeClient({

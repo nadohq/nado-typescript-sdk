@@ -294,6 +294,21 @@ export type MobileSignedRequest<
 };
 
 /**
+ * Body of an authenticated `/query` or `/execute` request. A {@link MobileSignedRequest} carries `signature`
+ * and `nonce`; a body without them is sent with the Login Session's `Authorization: Bearer` token.
+ */
+export type MobileAuthenticatedRequest<
+  T extends MobileSignedInner = MobileSignedInner,
+> = T & {
+  /** EIP-712 signature, absent with a Login Session. */
+  signature?: Hex;
+  /** Bytes32 subaccount the request acts for. */
+  sender: Hex;
+  /** Signed nonce, absent with a Login Session. */
+  nonce?: string;
+};
+
+/**
  * Params for {@link buildSignedMobileRequest}.
  */
 export interface BuildSignedMobileRequestParams extends MobileSignedRequestParams {
