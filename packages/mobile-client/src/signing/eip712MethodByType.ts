@@ -20,6 +20,7 @@ export const MOBILE_EIP712_METHOD_BY_TYPE: Record<
   notification_inbox_v2: 'mobile:query_notification_inbox_v2',
   creator_earnings_summary: 'mobile:query_creator_earnings_summary',
   claim_creator_earnings: 'mobile:execute_claim_creator_earnings',
+  claim_hyperliquid_profile: 'mobile:execute_claim_hyperliquid_profile',
   record_product_events: 'mobile:execute_record_product_events',
   create_feed_post: 'mobile:execute_create_feed_post',
   create_feed_comment: 'mobile:execute_create_feed_comment',

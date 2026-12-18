@@ -2,9 +2,9 @@ import { NADO_ERROR_CODES } from '@nadohq/shared';
 
 /**
  * Numeric error codes returned by the mobile service API. Identity codes (61xx), notification codes (62xx),
- * feed codes (63xx), attribution codes (65xx), Tip codes (67xx), and Login Session codes (69xx) are
- * mobile-specific. Other codes come
- * from the backend's common error enum, inlined via spread from {@link NADO_ERROR_CODES}.
+ * feed codes (63xx), attribution codes (65xx), Tip codes (67xx), tracked trader codes (68xx), and Login Session
+ * codes (69xx) are mobile-specific. Other codes come from the backend's common error enum, inlined via spread from
+ * {@link NADO_ERROR_CODES}.
  */
 export const MOBILE_ERROR_CODES = {
   ...NADO_ERROR_CODES,
@@ -119,6 +119,10 @@ export const MOBILE_ERROR_CODES = {
   INSUFFICIENT_TIP_BALANCE: 6702,
   /** Tip missing, inaccessible, or not yet verified as credited for recipient access. */
   TIP_NOT_FOUND: 6703,
+  /** No tracked Hyperliquid profile exists for the wallet, or it was removed. */
+  TRACKED_PROFILE_NOT_FOUND: 6800,
+  /** No stored Hyperliquid data exists for the request and Hyperliquid could not be read in time. */
+  HYPERLIQUID_UNAVAILABLE: 6802,
   /** Malformed auth body, non-canonical SIWE, isolated subaccount, missing `sender`, or Bearer mixed with `signature`/`nonce`. */
   AUTH_INVALID_REQUEST: 6900,
   /** SIWE domain/URI is not allowlisted, or the HTTP `Origin` does not match the URI. */

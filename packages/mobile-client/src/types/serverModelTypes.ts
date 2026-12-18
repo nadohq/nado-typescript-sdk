@@ -618,6 +618,16 @@ export const MOBILE_SOCIAL_FEED_POSITION_STATES = ['open', 'closed'] as const;
 export type MobileSocialFeedPositionState =
   (typeof MOBILE_SOCIAL_FEED_POSITION_STATES)[number];
 
+/** Every {@link MobileSocialFeedPositionSource} a position can come from, for filters and runtime validation. */
+export const MOBILE_SOCIAL_FEED_POSITION_SOURCES = [
+  'nado',
+  'hyperliquid',
+] as const;
+
+/** Venue a position was traded on: Purps on Nado, or a tracked Hyperliquid wallet. */
+export type MobileSocialFeedPositionSource =
+  (typeof MOBILE_SOCIAL_FEED_POSITION_SOURCES)[number];
+
 /** Every {@link MobileSocialFeedHistoryQuality} for the available position history. */
 export const MOBILE_SOCIAL_FEED_HISTORY_QUALITIES = [
   'complete',
@@ -695,6 +705,8 @@ export interface MobileServerSocialFeedAuthor extends MobileServerIdentitySummar
   trading_style: MobileSocialFeedTradingStyle | null;
   /** Stale means the last successful cohort is used after a refresh failure. */
   trader_data_status: MobileSocialFeedTraderDataStatus;
+  /** Present only for a tracked Hyperliquid trader: whether its owner has claimed the profile. Absent for a Nado author. */
+  linked?: boolean;
 }
 
 /** Market metadata from the service's authoritative market source. */
@@ -715,7 +727,7 @@ export interface MobileServerSocialFeedMarket {
 export interface MobileSocialFeedLeverage {
   /** Rounded whole-number string, or null. Never an estimated replacement. */
   value: string | null;
-  /** Cross margin uses not_applicable. */
+  /** A Nado cross position uses not_applicable; a Hyperliquid cross position states its leverage as effective. */
   basis: 'effective' | 'unknown' | 'not_applicable';
 }
 
@@ -778,6 +790,8 @@ export interface MobileServerSocialFeedPositionPatch {
   current_position?: MobileServerSocialFeedHistoryMetrics;
   /** Position lifecycle UUID. */
   position_id: string;
+  /** Venue the position was traded on. */
+  source: MobileSocialFeedPositionSource;
   /** Positive integer string; compare as integers without Number conversion. */
   position_version: string;
   /** Position state timestamp in Unix milliseconds. */
@@ -796,8 +810,8 @@ export interface MobileServerSocialFeedPositionPatch {
   state: MobileSocialFeedPositionState;
   /** Completeness of the available historical facts. */
   history_quality: MobileSocialFeedHistoryQuality;
-  /** Margin mode. */
-  margin_mode: MobileFeedMarginMode;
+  /** Margin mode; null for a Hyperliquid position until its margin mode has been observed. */
+  margin_mode: MobileFeedMarginMode | null;
   /** Current or closing leverage. */
   leverage: MobileSocialFeedLeverage;
   /** Leverage reference time; null when unknown or inapplicable. */
@@ -982,10 +996,12 @@ export interface MobileServerSocialFeedTradeRowBase extends MobileServerSocialFe
   kind: 'trade_row';
   /** Associated lifecycle UUID. */
   position_id: string;
+  /** Venue the position was traded on. */
+  source: MobileSocialFeedPositionSource;
   /** Position direction. */
   direction: MobileFeedTradePositionDirection;
-  /** Historical margin mode. */
-  margin_mode: MobileFeedMarginMode;
+  /** Historical margin mode; null for a Hyperliquid position until its margin mode has been observed. */
+  margin_mode: MobileFeedMarginMode | null;
   /** Historical action leverage, not the position's current leverage. */
   leverage: MobileSocialFeedLeverage;
   /** Historical leverage reference time. */
@@ -1346,7 +1362,7 @@ export interface MobileServerSocialFeedCompactCard {
   /** Visible position summary, or null. */
   position: Pick<
     MobileServerSocialFeedPositionCard,
-    'position_id' | 'market' | 'direction' | 'state' | 'notional_x18'
+    'position_id' | 'source' | 'market' | 'direction' | 'state' | 'notional_x18'
   > | null;
   /** Whether the root has published analysis. */
   has_analysis: boolean;
@@ -1481,8 +1497,8 @@ export interface MobileServerSocialFeedPositionAction {
   action: MobileSocialFeedAction;
   /** Position direction. */
   direction: MobileFeedTradePositionDirection;
-  /** Historical margin mode. */
-  margin_mode: MobileFeedMarginMode;
+  /** Historical margin mode; null for a Hyperliquid position until its margin mode has been observed. */
+  margin_mode: MobileFeedMarginMode | null;
   /** Quantity before the action, in x18. */
   quantity_before_x18: string;
   /** Quantity after the action, in x18. */
@@ -1912,4 +1928,79 @@ export interface MobileServerReceivedTipCard {
   credited_at_ms: number;
   /** Always null; reading or preloading a receipt does not acknowledge it. */
   seen_at: null;
+}
+
+/** Stored profile and Hyperliquid account numbers of a tracked trader. */
+export interface MobileServerTrackedTraderProfile {
+  /** The tracked trader's subaccount, a hash of the wallet. */
+  tracked_subaccount: Hex;
+  /** The Hyperliquid wallet. */
+  wallet: Hex;
+  display_name: string | null;
+  avatar_url: string | null;
+  x_handle: string | null;
+  verified: boolean;
+  /** Size and profit cohorts; empty when the data provider has none. */
+  labels: string[];
+  /** 30-day perp profit in x18 units. */
+  perp_pnl_30d_x18: string | null;
+  /** Whether the owner claimed the profile. */
+  linked: boolean;
+  /** Perp account value in x18 units; null when the account was never read. */
+  balance_x18: string | null;
+  /** Withdrawable amount in x18 units; null when the account was never read. */
+  cash_x18: string | null;
+  /** Cross margin ratio in x18 units; null when unknown or the cross account value is zero. */
+  account_risk_x18: string | null;
+  /** Total notional over account value in x18 units; null when unknown or the account value is zero. */
+  account_leverage_x18: string | null;
+  /** Time Hyperliquid read the account, in Unix milliseconds; null when never read. */
+  account_as_of_ms: number | null;
+}
+
+/**
+ * One Hyperliquid position in the shape of the Nado indexer's positions. Nado fields it can never fill
+ * (`max_amount`, `total_open_amount`, `total_close_amount`, `liquidated_amount`, `max_isolated_leverage_x18`,
+ * `open_fee`, `close_fee`, `net_interest_payment`, `open_reason`, `open_digest`, `close_digest`) are always null
+ * and are not typed here, nor are the wire fields the client does not read (`subaccount`, `isolated`,
+ * `submission_idx`, `average_exit_price`).
+ */
+export interface MobileServerTrackedTraderPosition {
+  product_id: number;
+  /** True for long. */
+  direction: boolean;
+  /** Fill time in ms times 1,000,000 plus a rank, not a Nado submission index; null when unknown. */
+  open_id: string | null;
+  /** Same numbering as `open_id`; "-1" while open. */
+  close_id: string;
+  /** Current size in x18 units; "0" once closed. */
+  amount: string;
+  /** Entry price in x18 units. */
+  average_entry_price: string | null;
+  /** Trading profit before fees and funding, in x18 units; null until settled. */
+  realized_pnl: string | null;
+  /** Opening time in seconds; null when unknown. */
+  open_timestamp: string | null;
+  /** Closing time in seconds, or the last state's time while open. */
+  update_timestamp: string;
+  /** `liquidate_subaccount` for a liquidation, otherwise null. */
+  close_reason: 'liquidate_subaccount' | null;
+  /** Funding in x18 units; null until read. */
+  net_funding_payment: string | null;
+  /** Net entry cost in x18 units while open; null when closed. */
+  net_entry_unrealized: string | null;
+  /** The position's own ID, as on the feed's position card. */
+  position_id: string;
+  margin_mode: MobileFeedMarginMode | null;
+  leverage: MobileSocialFeedLeverage;
+  /** Notional in x18 units. */
+  notional_x18: string | null;
+  pnl: MobileServerSocialFeedPnl;
+  /** Liquidation price in x18 units. */
+  estimated_liquidation_price_x18: string | null;
+  liquidation_price_quality: MobileSocialFeedLiquidationPriceQuality;
+  /** Time the liquidation price was read, in Unix milliseconds. */
+  liquidation_price_as_of_ms: number | null;
+  /** A closed position's exit price in x18 units; null while open. */
+  average_exit_price_x18: string | null;
 }

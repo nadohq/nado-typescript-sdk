@@ -2,6 +2,7 @@ import {
   MOBILE_ERROR_CODES,
   MOBILE_SOCIAL_FEED_COHORT_STATUSES,
   MOBILE_SOCIAL_FEED_MARKET_CATEGORIES,
+  MOBILE_SOCIAL_FEED_POSITION_SOURCES,
   MOBILE_SOCIAL_FEED_SOURCE_CATEGORIES,
   MOBILE_SOCIAL_FEED_TRADER_BADGE_CODES,
   MOBILE_SOCIAL_FEED_TRADER_DATA_STATUSES,
@@ -9,6 +10,7 @@ import {
   MOBILE_SOCIAL_FEED_TYPES,
   MobileClient,
   MobileSocialFeedAuthor,
+  MobileSocialFeedItem,
   MobileSocialFeedPage,
   MobileSocialFeedRankedPage,
 } from '@nadohq/mobile-client';
@@ -80,6 +82,24 @@ void describe(
           assert.ok(item.market);
           assert.equal(item.market.category, marketCategory);
         }
+      }
+    });
+
+    void test('filters every list page by position source', async (context) => {
+      let checked = 0;
+      for (const source of MOBILE_SOCIAL_FEED_POSITION_SOURCES) {
+        const page = await mobile.getForYouFeed({ source, limit: 2 });
+        assertPage(page);
+        for (const item of page.items) {
+          const itemSource = getItemPositionSource(item);
+          if (itemSource !== undefined) {
+            assert.equal(itemSource, source);
+            checked += 1;
+          }
+        }
+      }
+      if (checked === 0) {
+        context.skip('No feed item with a position for either source');
       }
     });
 
@@ -446,6 +466,14 @@ function assertPage(page: MobileSocialFeedPage) {
       if (item.kind === 'reply') return item.attachedPosition;
       return item.position;
     })();
+    const itemSource = getItemPositionSource(item);
+    if (itemSource !== undefined) {
+      assertEnumMember(
+        itemSource,
+        MOBILE_SOCIAL_FEED_POSITION_SOURCES,
+        'item.position.source',
+      );
+    }
     const quantity =
       item.kind === 'trade_row' ? item.quantity : position?.quantity;
     if (quantity !== undefined) {
@@ -458,8 +486,27 @@ function assertPage(page: MobileSocialFeedPage) {
   }
 }
 
+/**
+ * The source the list filter matches the item on: its own position, or for a reply the position of its
+ * root. Undefined when the item has no readable position.
+ */
+function getItemPositionSource(item: MobileSocialFeedItem) {
+  switch (item.kind) {
+    case 'trade_row':
+      return item.source;
+    case 'tip':
+      return undefined;
+    case 'reply':
+      return item.original.position?.source;
+    default:
+      return item.position.source;
+  }
+}
+
 function assertFeedAuthor(author: MobileSocialFeedAuthor) {
   assertMobileIdentitySummaryShape(author, 'author');
+  if (author.linked !== undefined)
+    assertBoolean(author.linked, 'author.linked');
   if (author.isFollowing !== null)
     assertBoolean(author.isFollowing, 'author.isFollowing');
   assertEnumMember(

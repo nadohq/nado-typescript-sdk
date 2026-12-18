@@ -133,6 +133,10 @@ export type MobileSignedInner =
       claim_id: string;
     }
   | {
+      /** Claims the tracked Hyperliquid profile of the sender's own wallet. */
+      type: 'claim_hyperliquid_profile';
+    }
+  | {
       /** Signed query for the wallet's private notification page. */
       type: 'notification_inbox_v2';
       /** Previous page cursor, or nil for the first page. */

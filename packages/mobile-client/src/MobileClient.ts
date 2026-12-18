@@ -1,5 +1,9 @@
 import type { EngineClient } from '@nadohq/engine-client';
-import type { IndexerClient } from '@nadohq/indexer-client';
+import {
+  GetIndexerPortfolioResponse,
+  IndexerClient,
+  mapIndexerPortfolio,
+} from '@nadohq/indexer-client';
 import {
   getNadoClientTypeHeaders,
   QUOTE_PRODUCT_ID,
@@ -16,6 +20,7 @@ import {
   mapMobileAvatarPreset,
   mapMobileAvatarSelectionToServer,
   mapMobileAvatarUpload,
+  mapMobileClaimHyperliquidProfileResult,
   mapMobileCreatorClaim,
   mapMobileCreatorEarningsSummary,
   mapMobileFeedPage,
@@ -73,6 +78,8 @@ import {
   mapMobileTipDetail,
   mapMobileTipsHistoryPage,
   mapMobileTipsHistoryParamsToServer,
+  mapMobileTrackedTraderPositionsPage,
+  mapMobileTrackedTraderProfile,
 } from './dataMappers';
 import {
   buildMobileSiweMessage,
@@ -121,6 +128,8 @@ import {
   GetMobileTipDetailParams,
   GetMobileTipsHistoryParams,
   GetMobileTopTradersFeedParams,
+  GetMobileTrackedTraderParams,
+  GetMobileTrackedTraderPositionsParams,
   GetMobileUsernameAvailabilityParams,
   MobileAttributeOrdersParams,
   MobileAttributeOrdersResult,
@@ -128,6 +137,8 @@ import {
   MobileAvatarPreset,
   MobileAvatarUpload,
   MobileClaimCreatorEarningsParams,
+  MobileClaimHyperliquidProfileParams,
+  MobileClaimHyperliquidProfileResult,
   MobileCreateAvatarUploadParams,
   MobileCreateFeedCommentParams,
   MobileCreateFeedImageUploadParams,
@@ -196,6 +207,8 @@ import {
   MobileTipCollateralMappings,
   MobileTipDetail,
   MobileTipsHistoryPage,
+  MobileTrackedTraderPositionsPage,
+  MobileTrackedTraderProfile,
   MobileUnregisterExpoTokenParams,
   MobileUpdateNotificationPreferencesParams,
   MobileUpdateNotificationSettingsV2Params,
@@ -569,6 +582,65 @@ export class MobileClient {
   }
 
   /**
+   * Fetches the stored profile and Hyperliquid account numbers of a tracked trader. A slow or down Hyperliquid
+   * never fails it; its account numbers are then the last stored ones, or null.
+   * @throws {MobileServerFailureError} With `TRACKED_PROFILE_NOT_FOUND` (6800) if the subaccount is not a tracked
+   * trader or the trader asked to be removed.
+   */
+  async getTrackedTraderProfile(
+    params: GetMobileTrackedTraderParams,
+  ): Promise<MobileTrackedTraderProfile> {
+    const body: MobileServerPublicQueryRequest<'tracked_trader_profile'> = {
+      type: 'tracked_trader_profile',
+      subaccount: subaccountToHex(params.subaccount),
+    };
+    const data = await this.publicQuery(body);
+    return mapMobileTrackedTraderProfile(data.profile);
+  }
+
+  /**
+   * Fetches a tracked trader's account value and profit over `day`, `week` and `month`, in the same shape as the
+   * indexer client's `getPortfolio`. Values are plain USD decimals as Hyperliquid states them, and times are Unix
+   * seconds; the volume, trade size and market count series are always empty. The weight is high, so request it
+   * only where the chart is shown.
+   * @throws {MobileServerFailureError} With `TRACKED_PROFILE_NOT_FOUND` (6800) if the subaccount is not a tracked
+   * trader or the trader asked to be removed, or `HYPERLIQUID_UNAVAILABLE` (6802) if no chart is stored and Hyperliquid could not be read
+   * in time.
+   */
+  async getTrackedTraderBalanceChart(
+    params: GetMobileTrackedTraderParams,
+  ): Promise<GetIndexerPortfolioResponse> {
+    const body: MobileServerPublicQueryRequest<'tracked_trader_balance_chart'> =
+      {
+        type: 'tracked_trader_balance_chart',
+        subaccount: subaccountToHex(params.subaccount),
+      };
+    const data = await this.publicQuery(body);
+    return mapIndexerPortfolio(data.portfolio);
+  }
+
+  /**
+   * Fetches a page of a tracked trader's Hyperliquid positions, open and closed. Pass `nextCursor` unchanged with
+   * the same `open` and `orderByCloseId` to read on.
+   * @throws {MobileServerFailureError} With `TRACKED_PROFILE_NOT_FOUND` (6800) if the subaccount is not a tracked
+   * trader or the trader asked to be removed, `INVALID_SOCIAL_FEED_PARAMS` (6310) if `limit` is outside 1-500 or `orderByCloseId` is set
+   * without `open: false`, or `INVALID_FEED_CURSOR` (6301) if the cursor is malformed or was made for the other order.
+   */
+  async getTrackedTraderPositions(
+    params: GetMobileTrackedTraderPositionsParams,
+  ): Promise<MobileTrackedTraderPositionsPage> {
+    const body: MobileServerPublicQueryRequest<'tracked_trader_positions'> = {
+      type: 'tracked_trader_positions',
+      subaccount: subaccountToHex(params.subaccount),
+      open: params.open,
+      order_by_close_id: params.orderByCloseId,
+      cursor: params.cursor,
+      limit: params.limit,
+    };
+    return mapMobileTrackedTraderPositionsPage(await this.publicQuery(body));
+  }
+
+  /**
    * Fetches a page of the global trade feed: public perpetual trades, newest first, optionally filtered by a
    * whole-dollar minimum notional (omitted means unfiltered). Trades by subaccounts that have not claimed a
    * username are included with `null` name fields; only private accounts are filtered out. The feed is
@@ -593,7 +665,7 @@ export class MobileClient {
 
   /**
    * Fetches chronological For You recommendations with server-side author/thread constraints.
-   * Includes public Tips by default. Market or minimum-notional filters exclude Tips.
+   * Includes public Tips by default. Market, minimum-notional or source filters exclude Tips.
    * Always public, with optional viewAs for relationship state. Preserve the session, viewAs, filters, and limit
    * when paging, including through empty pages with a nextCursor. On 6312, reopen the session with the
    * current viewer token and use the token returned by the fresh read.
@@ -662,7 +734,7 @@ export class MobileClient {
   /**
    * Fetches visible content authored by the requested subaccount and public Tips it sent or received.
    * A received Tip's author is its sender. Authors can also read their own hidden content.
-   * Setting `marketCategory` or `minimumNotional` excludes Tips, as does a nonempty `feedTypes`
+   * Setting `marketCategory`, `minimumNotional` or `source` excludes Tips, as does a nonempty `feedTypes`
    * filter that omits `tips`.
    * Providing a `sessionId` reuses that session even when `cursor` is omitted.
    * When an older Profile Feed session returns `SOCIAL_FEED_SESSION_MISMATCH` (6311) after an upgrade,
@@ -1661,6 +1733,27 @@ export class MobileClient {
     );
     const { claim } = await this.execute(request);
     return mapMobileCreatorClaim(claim);
+  }
+
+  /**
+   * Claims the tracked Hyperliquid profile of the signing Identity's own wallet, which links the profile to
+   * that Identity. Repeating the claim succeeds with `created: false`. A link cannot be removed.
+   * @param params - Wallet authentication for a non-isolated Identity Subaccount.
+   * @returns The tracked profile's subaccount, the claiming Identity and whether the link is new.
+   * @throws {WalletNotProvidedError} If neither a linked signer nor a default wallet is configured.
+   * @throws {MobileServerFailureError} With `TRACKED_PROFILE_NOT_FOUND` if the wallet has no tracked profile,
+   * code 6801 if the profile is linked to another account of this wallet, or
+   * `INVALID_IDENTITY_TARGET` if the sender is an isolated subaccount.
+   */
+  async claimHyperliquidProfile(
+    params: MobileClaimHyperliquidProfileParams,
+  ): Promise<MobileClaimHyperliquidProfileResult> {
+    const request = await this.getSignedRequest(
+      'claim_hyperliquid_profile',
+      params,
+      {},
+    );
+    return mapMobileClaimHyperliquidProfileResult(await this.execute(request));
   }
 
   /**

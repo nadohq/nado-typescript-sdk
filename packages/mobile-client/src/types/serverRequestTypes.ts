@@ -11,6 +11,7 @@ import {
   MobileServerSocialFeedChartRange,
   MobileSocialFeedChartInterval,
   MobileSocialFeedMarketCategory,
+  MobileSocialFeedPositionSource,
   MobileSocialFeedPresenceState,
   MobileSocialFeedType,
 } from './serverModelTypes';
@@ -128,6 +129,8 @@ export interface MobileServerSocialFeedListParams {
   feed_types?: MobileSocialFeedType[];
   /** Strict lower bound in whole dollars, 1 through Number.MAX_SAFE_INTEGER. */
   minimum_notional?: number;
+  /** Only items whose position came from this source; Tips are excluded. Omit for both. */
+  source?: MobileSocialFeedPositionSource;
   /** Page size, 1–50; defaults to 20. */
   limit?: number;
   /** Original reading session; required with cursor. Legitimate requests renew its idle expiration. */
@@ -391,6 +394,23 @@ export interface MobileServerPublicQueryRequestByType {
   /** Versioned notification settings. */
   notification_settings_v2: MobileServerWithExpoTokenParams;
   registered_wallet: MobileServerWithExpoTokenParams;
+  /** Stored profile and account numbers of a tracked Hyperliquid trader. */
+  tracked_trader_profile: { subaccount: Hex };
+  /** Account value and profit history of a tracked Hyperliquid trader. */
+  tracked_trader_balance_chart: { subaccount: Hex };
+  /** Open and closed positions of a tracked Hyperliquid trader. */
+  tracked_trader_positions: {
+    /** The tracked trader's subaccount. */
+    subaccount: Hex;
+    /** True for open positions only, false for closed only; omitted for both. */
+    open?: boolean;
+    /** Order by `close_id` instead of `open_id`; requires `open: false`. */
+    order_by_close_id?: boolean;
+    /** Opaque `next_cursor` of the previous page, with the same `open` and `order_by_close_id`. */
+    cursor?: string;
+    /** Page size, 1-500; the backend defaults to 100. */
+    limit?: number;
+  };
 }
 
 /**

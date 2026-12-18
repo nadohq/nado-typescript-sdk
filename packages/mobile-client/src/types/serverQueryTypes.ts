@@ -1,3 +1,4 @@
+import type { IndexerServerPortfolioResponse } from '@nadohq/indexer-client';
 import { Hex } from 'viem';
 import {
   MobileServerFailureResponse,
@@ -38,6 +39,8 @@ import {
   MobileServerTipCollateralMapping,
   MobileServerTipDetail,
   MobileServerTipHistoryRow,
+  MobileServerTrackedTraderPosition,
+  MobileServerTrackedTraderProfile,
   MobileSocialFeedActionResolution,
   MobileSocialFeedChartDataQuality,
   MobileSocialFeedHistoryQuality,
@@ -384,6 +387,19 @@ export interface MobileServerPublicQueryResponseByType {
   feed: MobileServerFeedResponse;
   notification_preferences: MobileServerNotificationPreferencesResponse;
   registered_wallet: MobileServerRegisteredWalletResponse;
+  /** Stored profile and account numbers. */
+  tracked_trader_profile: { profile: MobileServerTrackedTraderProfile };
+  /** Period and history pairs of the indexer's `portfolio` response. */
+  tracked_trader_balance_chart: { portfolio: IndexerServerPortfolioResponse };
+  /** A page of positions. */
+  tracked_trader_positions: MobileServerTrackedTraderPositionsResponse;
+}
+
+/** Payload of the `tracked_trader_positions` public query success response. */
+export interface MobileServerTrackedTraderPositionsResponse {
+  positions: MobileServerTrackedTraderPosition[];
+  /** Opaque cursor of the next page, or null on the last. */
+  next_cursor: string | null;
 }
 
 /** Payload of the `position_lookup` public query success response. */
