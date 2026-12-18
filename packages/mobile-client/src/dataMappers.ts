@@ -2458,7 +2458,7 @@ function mapMobileLoginSessionMetadata(
 }
 
 /**
- * Maps the token pair returned by `verify` and `refresh` to the value kept in a Login Session store.
+ * Maps the token pair returned by `verify` and `refresh` to the session the app stores.
  */
 export function mapMobileLoginSession(
   server: MobileServerAuthTokenPairResponse,
