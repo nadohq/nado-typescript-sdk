@@ -7,12 +7,14 @@ import {
   GetIndexerLeaderboardResponse,
   GetIndexerMatchEventsParams,
   GetIndexerOrdersParams,
+  GetIndexerPositionsParams,
   IndexerEventBalanceStateSnapshot,
   IndexerEventPerpStateSnapshot,
   IndexerEventSpotStateSnapshot,
   IndexerEventWithTx,
   IndexerMatchEvent,
   IndexerOrder,
+  IndexerPosition,
 } from './clientTypes';
 import { CollateralEventType } from './collateralEventType';
 import { NadoTx } from './NadoTx';
@@ -172,6 +174,29 @@ export interface IndexerSettlementEvent extends BaseIndexerPaginatedEvent {
 
 export type GetIndexerSubaccountSettlementEventsResponse =
   PaginatedIndexerEventsResponse<IndexerSettlementEvent>;
+
+/**
+ * Closed positions
+ */
+
+/**
+ * Params for paginating a subaccount's closed positions, most recently closed first.
+ * `limit` is capped at 500; at 500, a full page costs one extra request to detect the next page.
+ */
+export type GetIndexerPaginatedClosedPositionsParams =
+  BaseSubaccountPaginationParams &
+    Pick<GetIndexerPositionsParams, 'productIds'>;
+
+/**
+ * A page of closed positions, most recently closed first. Positions closed by the same
+ * transaction are never split across pages, so a page can be longer than `limit`.
+ */
+export interface GetIndexerPaginatedClosedPositionsResponse {
+  /** Closed positions on this page, ordered by `closeId` descending. */
+  positions: IndexerPosition[];
+  /** Pagination meta; pass `nextCursor` as the next request's `startCursor`. */
+  meta: IndexerPaginationMeta;
+}
 
 /**
  * Interest / Funding
