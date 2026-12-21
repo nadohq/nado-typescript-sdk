@@ -236,6 +236,7 @@ export const NUANZE_MARKET_POSITION_SORT_BYS = [
   'pnl',
   'amount',
   'entryPrice',
+  'entryDistance',
   'margin',
   'liquidationPrice',
 ] as const;
@@ -243,7 +244,9 @@ export const NUANZE_MARKET_POSITION_SORT_BYS = [
 /**
  * Primary field used to order market positions. Notional and amount are compared by absolute value;
  * PnL remains signed. `entryPrice`, `margin` and `liquidationPrice` order by the fields of the same
- * name, with legs that have no value for the field last in both directions.
+ * name, with legs that have no value for the field last in both directions. `entryDistance` orders
+ * by how far the entry price is from the current price, `|entryPrice - oraclePrice| / oraclePrice`
+ * with the oracle price of the leg's latest snapshot; no field carries it.
  */
 export type NuanzeMarketPositionSortBy =
   (typeof NUANZE_MARKET_POSITION_SORT_BYS)[number];
@@ -1241,6 +1244,13 @@ export interface NuanzeMarketPosition extends NuanzePositionLeg {
    * price or more.
    */
   liquidationPrice: BigNumber | null;
+  /**
+   * USD amount the Nado app's Positions tab divides unrealized PnL by, never negative, so
+   * `upnl / pnlBase` is the PnL fraction shown there. Cross: the entry cost before leverage,
+   * `|amount * entryPrice| * (1 - longWeightInitial)`. Isolated: the net margin transferred into the
+   * position. Null when it is zero or not known.
+   */
+  pnlBase: BigNumber | null;
   /**
    * Lifetime-PnL cohort of the position's wallet, the same on every position of one wallet across
    * its subaccounts. Null when the wallet has no cohort yet. Recomputed about every five minutes.

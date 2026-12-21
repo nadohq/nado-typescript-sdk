@@ -104,9 +104,14 @@ on every page.
 
 ### Market positions: sorting, filters, and count
 
-`getMarketPositions` accepts `sortBy` (`notional`, the default, `pnl`, `amount`, `entryPrice`, `margin`, or
-`liquidationPrice`; `NUANZE_MARKET_POSITION_SORT_BYS`) with `sortDirection`. Legs that have no value for the chosen
-key come last in both directions.
+`getMarketPositions` accepts `sortBy` (`notional`, the default, `pnl`, `amount`, `entryPrice`, `entryDistance`,
+`margin`, or `liquidationPrice`; `NUANZE_MARKET_POSITION_SORT_BYS`) with `sortDirection`. Legs that have no value for
+the chosen key come last in both directions. `entryDistance` is `|entryPrice - oraclePrice| / oraclePrice`, so
+ascending lists the legs entered closest to the current price first.
+
+Each leg carries `pnlBase`, the USD amount the Nado app's Positions tab divides unrealized PnL by: the entry cost
+before leverage for a cross leg, the net margin transferred for an isolated one. `upnl.div(pnlBase)` is the PnL
+fraction shown there. It is null when it is zero or not known.
 
 Filters combine with AND, and the SDK sends only the ones you supply:
 

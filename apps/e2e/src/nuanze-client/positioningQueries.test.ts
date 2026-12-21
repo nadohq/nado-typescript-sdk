@@ -331,6 +331,42 @@ void describe(
       }
     });
 
+    void test('orders market positions by entry distance from the current price', async () => {
+      const nearest = await ctx.nuanze.getMarketPositions({
+        ticker,
+        venue,
+        limit: 200,
+        sortBy: 'entryDistance',
+        sortDirection: 'asc',
+      });
+      debugPrint('Positions by entry distance', {
+        totalCount: nearest.totalCount,
+        first: nearest.positions[0],
+      });
+      assertArrayElements(
+        nearest.positions,
+        assertMarketPositionShape,
+        'nearest.positions',
+      );
+
+      // The sort key is not a field. Rebuilt from rounded fields it only supports a loose check:
+      // the nearest tenth of the page sits closer to the current price than the farthest tenth.
+      const distances = nearest.positions.flatMap((position) => {
+        if (position.entryPrice === null) return [];
+        const oraclePrice = position.notional.abs().div(position.amount.abs());
+        return [position.entryPrice.minus(oraclePrice).abs().div(oraclePrice)];
+      });
+      const tenth = Math.floor(distances.length / 10);
+      if (tenth > 0) {
+        assert.ok(
+          BigNumber.max(...distances.slice(0, tenth)).lte(
+            BigNumber.min(...distances.slice(-tenth)),
+          ),
+          'entryDistance asc should list the legs entered closest to the current price first',
+        );
+      }
+    });
+
     void test('filters, orders and counts market positions', async () => {
       const unfiltered = await ctx.nuanze.getMarketPositions({
         ticker,
@@ -899,6 +935,16 @@ function assertMarketPositionShape(
     assert.ok(
       position.liquidationPrice.gt(0),
       `${label}.liquidationPrice must be positive`,
+    );
+  }
+  if (position.pnlBase !== null) {
+    assertBigNumberFinite(position.pnlBase, `${label}.pnlBase`);
+    assert.ok(position.pnlBase.gt(0), `${label}.pnlBase must be positive`);
+  } else {
+    assert.equal(
+      position.marginKind,
+      'isolated',
+      `${label}.pnlBase is only ever null on an isolated leg`,
     );
   }
   if (position.cohort !== null) {

@@ -1169,8 +1169,8 @@ function mapNuanzePositionLeg(
 }
 
 /**
- * Maps a server-side market position leg, adding the estimated liquidation price and the wallet's
- * cohort that only the per-market list carries.
+ * Maps a server-side market position leg, adding the estimated liquidation price, the PnL base and
+ * the wallet's cohort that only the per-market list carries.
  */
 export function mapNuanzeMarketPosition(
   server: NuanzeServerMarketPosition,
@@ -1178,6 +1178,7 @@ export function mapNuanzeMarketPosition(
   return {
     ...mapNuanzePositionLeg(server),
     liquidationPrice: mapNuanzeDecimal(server.liquidationPrice),
+    pnlBase: mapNuanzeDecimal(server.pnlBase),
     cohort: server.cohort,
   };
 }

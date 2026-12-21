@@ -357,6 +357,7 @@ export interface NuanzeServerPositionLeg {
  */
 export interface NuanzeServerMarketPosition extends NuanzeServerPositionLeg {
   liquidationPrice: string | null;
+  pnlBase: string | null;
   cohort: NuanzeCohortKey | null;
 }
 
