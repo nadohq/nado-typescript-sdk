@@ -1921,6 +1921,8 @@ export class MobileClient {
    * The original JSON is signed unchanged; false and zero are valid drawing documents.
    * For an exact retry after a timeout, generate a nonce up front with {@link getMobileNonce} and reuse
    * that nonce and the original JSON before its receive deadline. A fresh nonce is not an exact replay.
+   * The nonce is ignored when a Login Session covers the sender, so this retry guarantee only holds for
+   * signed requests.
    * If a retry returns `SOCIAL_FEED_DRAWING_EXISTS`, use {@link getFeedChartDrawing} to confirm that the
    * stored data matches the intended drawing before treating the original create as successful.
    * @param params - Author subaccount and signing options, parent item, and complete original drawing JSON.
@@ -2001,6 +2003,8 @@ export class MobileClient {
    * when no newer change intervenes; an unchanged state does not increment the count or version again.
    * Pass the original nonce on a retry before its deadline to avoid overwriting a newer change from
    * another device. Re-read the current state if that retry conflicts.
+   * The nonce is ignored when a Login Session covers the sender, so this retry guarantee only holds for
+   * signed requests.
    * @param params - Acting subaccount and signing options, interactive item, and desired like state.
    * @returns The applied like state, authoritative count, and item version after the mutation.
    * @throws {WalletNotProvidedError} If neither a linked signer nor a default wallet is configured.
