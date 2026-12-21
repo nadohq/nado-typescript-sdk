@@ -5,6 +5,7 @@ import {
   NuanzeMarketPosition,
   NuanzeMarketTrade,
   NuanzeOpenPosition,
+  NuanzePositionLeg,
   NuanzeWalletPosition,
   NuanzeWalletTrade,
 } from '@nadohq/nuanze-client';
@@ -81,8 +82,23 @@ export function mapNuanzeMarketToDisplay<T extends NuanzeMarket>(
 }
 
 /**
- * Converts a Nuanze market position (or superset such as {@link NuanzeOpenPosition})
- * into display space. Quote USD fields (`notional`, `upnl`, `margin`) stay unscaled.
+ * Converts the fields every Nuanze position leg shares into display space.
+ */
+function mapNuanzePositionLegToDisplay<T extends NuanzePositionLeg>(
+  rawPosition: T,
+  exchangeRate: BigNumber,
+): T {
+  return {
+    ...rawPosition,
+    amount: toDisplayAmount(rawPosition.amount, exchangeRate),
+    entryPrice: toDisplayPrice(rawPosition.entryPrice, exchangeRate),
+  };
+}
+
+/**
+ * Converts a Nuanze market position into display space. Quote USD fields (`notional`, `upnl`,
+ * `margin`) stay unscaled. Price filters of `getMarketPositions` (`minEntryPrice`,
+ * `maxEntryPrice`) are raw prices, so convert display values with `toRawPrice` before sending.
  *
  * @param rawPosition - Raw Nuanze market position.
  * @param marketsData - Container holding display-space exchange rates.
@@ -100,9 +116,11 @@ export function mapNuanzeMarketPositionToDisplay<
   if (!exchangeRate) return rawPosition;
 
   return {
-    ...rawPosition,
-    amount: toDisplayAmount(rawPosition.amount, exchangeRate),
-    entryPrice: toDisplayPrice(rawPosition.entryPrice, exchangeRate),
+    ...mapNuanzePositionLegToDisplay(rawPosition, exchangeRate),
+    liquidationPrice: toDisplayPrice(
+      rawPosition.liquidationPrice,
+      exchangeRate,
+    ),
   };
 }
 
@@ -117,11 +135,13 @@ export function mapNuanzeOpenPositionToDisplay(
   rawPosition: NuanzeOpenPosition,
   marketsData: WithDisplaySpaceExchangeRates,
 ): NuanzeOpenPosition {
-  return mapNuanzeMarketPositionToDisplay(
-    rawPosition,
-    marketsData,
+  const exchangeRate = getDisplaySpaceExchangeRate(
     rawPosition.productId,
+    marketsData,
   );
+  if (!exchangeRate) return rawPosition;
+
+  return mapNuanzePositionLegToDisplay(rawPosition, exchangeRate);
 }
 
 /**
