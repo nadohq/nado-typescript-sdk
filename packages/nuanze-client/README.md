@@ -111,7 +111,7 @@ ascending lists the legs entered closest to the current price first.
 
 Each leg carries `pnlBase`, the USD amount the Nado app's Positions tab divides unrealized PnL by: the entry cost
 before leverage for a cross leg, the net margin transferred for an isolated one. `upnl.div(pnlBase)` is the PnL
-fraction shown there. It is null when it is zero or not known.
+fraction shown there. It is null when that amount is zero, and on an isolated leg until its margin is indexed.
 
 Filters combine with AND, and the SDK sends only the ones you supply:
 

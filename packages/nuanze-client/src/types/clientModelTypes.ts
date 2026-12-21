@@ -246,7 +246,8 @@ export const NUANZE_MARKET_POSITION_SORT_BYS = [
  * PnL remains signed. `entryPrice`, `margin` and `liquidationPrice` order by the fields of the same
  * name, with legs that have no value for the field last in both directions. `entryDistance` orders
  * by how far the entry price is from the current price, `|entryPrice - oraclePrice| / oraclePrice`
- * with the oracle price of the leg's latest snapshot; no field carries it.
+ * with the oracle price of the leg's latest snapshot; no field carries it, and every leg has a value
+ * for it.
  */
 export type NuanzeMarketPositionSortBy =
   (typeof NUANZE_MARKET_POSITION_SORT_BYS)[number];
@@ -1248,7 +1249,8 @@ export interface NuanzeMarketPosition extends NuanzePositionLeg {
    * USD amount the Nado app's Positions tab divides unrealized PnL by, never negative, so
    * `upnl / pnlBase` is the PnL fraction shown there. Cross: the entry cost before leverage,
    * `|amount * entryPrice| * (1 - longWeightInitial)`. Isolated: the net margin transferred into the
-   * position. Null when it is zero or not known.
+   * position. Null when that amount is zero (a leg entered at no cost), and for an isolated leg also
+   * while its margin transferred has not been indexed yet.
    */
   pnlBase: BigNumber | null;
   /**

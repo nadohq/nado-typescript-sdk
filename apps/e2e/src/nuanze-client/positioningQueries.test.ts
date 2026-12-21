@@ -940,12 +940,6 @@ function assertMarketPositionShape(
   if (position.pnlBase !== null) {
     assertBigNumberFinite(position.pnlBase, `${label}.pnlBase`);
     assert.ok(position.pnlBase.gt(0), `${label}.pnlBase must be positive`);
-  } else {
-    assert.equal(
-      position.marginKind,
-      'isolated',
-      `${label}.pnlBase is only ever null on an isolated leg`,
-    );
   }
   if (position.cohort !== null) {
     assertEnumMember(position.cohort, NUANZE_COHORT_KEYS, `${label}.cohort`);
