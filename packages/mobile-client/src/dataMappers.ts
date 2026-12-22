@@ -578,6 +578,7 @@ export function mapMobileTrackedTraderProfile(
     labels: server.labels,
     perpPnl30d: mapTipNullableAmount(server.perp_pnl_30d_x18),
     linked: server.linked,
+    privateMode: server.private_mode,
     balance: mapTipNullableAmount(server.balance_x18),
     cash: mapTipNullableAmount(server.cash_x18),
     accountRisk: mapTipNullableAmount(server.account_risk_x18),

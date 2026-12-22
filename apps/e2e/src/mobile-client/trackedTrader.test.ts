@@ -81,6 +81,7 @@ void describe(
       assertHexString(profile.wallet, 'profile.wallet');
       assertBoolean(profile.verified, 'profile.verified');
       assertBoolean(profile.linked, 'profile.linked');
+      assertBoolean(profile.privateMode, 'profile.privateMode');
       assertArray(profile.labels, 'profile.labels');
       for (const [label, amount] of [
         ['perpPnl30d', profile.perpPnl30d],

@@ -960,12 +960,17 @@ export interface MobileTrackedTraderProfile {
   avatarUrl: string | null;
   xHandle: string | null;
   verified: boolean;
-  /** Size and profit cohorts; empty when the data provider has none. */
+  /** Size and profit cohorts; empty when the data provider has none or the profile is claimed. */
   labels: string[];
   /** 30-day perp profit; null when the data provider has none. */
   perpPnl30d: BigNumber | null;
   /** Whether the owner claimed the profile. */
   linked: boolean;
+  /**
+   * Whether the Purps account that claimed the profile is private. The account numbers are then null, and the
+   * balance chart and positions fail with `TRACKED_PROFILE_NOT_FOUND`.
+   */
+  privateMode: boolean;
   /** Perp account value; null when the account was never read, never zero. */
   balance: BigNumber | null;
   /** Withdrawable amount; null when the account was never read. */

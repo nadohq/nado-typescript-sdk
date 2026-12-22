@@ -352,12 +352,13 @@ const page = await mobile.getForYouFeed({ source: 'hyperliquid', limit: 20 });
 A tracked trader's `subaccount` (a feed author's `subaccount`, a hash of the wallet) has three unsigned reads, each
 failing with `TRACKED_PROFILE_NOT_FOUND` (6800) for an unknown trader or one that asked to be removed.
 `getTrackedTraderProfile` returns the stored profile and the account numbers (`balance`, `cash`, `accountRisk`,
-`accountLeverage`, in x18 units); each is `null`, never zero, while unknown. `getTrackedTraderBalanceChart` returns
-the indexer client's `getPortfolio` shape for the `day`, `week` and `month` ranges, so the same chart can show it:
-values are plain USD decimals, not x18, and only the account value and PnL series have points. It fails with
-`HYPERLIQUID_UNAVAILABLE` (6802) when no chart is stored and Hyperliquid cannot be read in time.
-`getTrackedTraderPositions` pages open and closed positions with an opaque `nextCursor`; pass it back unchanged
-with the same `open` and `orderByCloseId`, which needs `open: false`.
+`accountLeverage`, in x18 units); each is `null`, never zero, while unknown. A profile claimed by a private Purps
+account has `privateMode`: its account numbers are `null`, and its chart and positions are not found.
+`getTrackedTraderBalanceChart` returns the indexer client's `getPortfolio` shape for the `day`, `week` and `month`
+ranges, so the same chart can show it: values are plain USD decimals, not x18, and only the account value and PnL
+series have points. It fails with `HYPERLIQUID_UNAVAILABLE` (6802) when no chart is stored and Hyperliquid cannot be
+read in time. `getTrackedTraderPositions` pages open and closed positions with an opaque `nextCursor`; pass it back
+unchanged with the same `open` and `orderByCloseId`, which needs `open: false`.
 
 ```ts
 const profile = await mobile.getTrackedTraderProfile({ subaccount });

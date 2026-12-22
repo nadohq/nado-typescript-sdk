@@ -1940,12 +1940,14 @@ export interface MobileServerTrackedTraderProfile {
   avatar_url: string | null;
   x_handle: string | null;
   verified: boolean;
-  /** Size and profit cohorts; empty when the data provider has none. */
+  /** Size and profit cohorts; empty when the data provider has none or the profile is claimed. */
   labels: string[];
   /** 30-day perp profit in x18 units. */
   perp_pnl_30d_x18: string | null;
   /** Whether the owner claimed the profile. */
   linked: boolean;
+  /** Whether the Purps account that claimed the profile is private. */
+  private_mode: boolean;
   /** Perp account value in x18 units; null when the account was never read. */
   balance_x18: string | null;
   /** Withdrawable amount in x18 units; null when the account was never read. */
