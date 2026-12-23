@@ -79,6 +79,7 @@ import {
   buildSignedMobileRequest,
   canonicalizeMobileInner,
   getMobileNonce,
+  MOBILE_NONCE_DEFAULT_WINDOW_MS,
   MobileAuthenticatedRequest,
   MobileSignedInner,
   MobileSignedInnerByType,
@@ -283,6 +284,11 @@ export interface MobileClientOpts {
    * asking a wallet for an EIP-712 signature.
    */
   loginSession?: MobileLoginSessionOpts;
+  /**
+   * If provided, returns the current time in millis and replaces `Date.now()` when defaulting a request nonce.
+   * Pass a server-synced time (e.g. from `EngineClient.getTime`) so signed requests survive device clock drift.
+   */
+  getNowTimeMillis?: () => number;
 }
 
 /**
@@ -2086,7 +2092,20 @@ export class MobileClient {
       throw new WalletNotProvidedError();
     }
 
-    return buildSignedMobileRequest({ ...params, walletClient, inner });
+    return buildSignedMobileRequest({
+      ...params,
+      nonce: params.nonce ?? this.getDefaultNonce(),
+      walletClient,
+      inner,
+    });
+  }
+
+  // Default nonce for a signed request, from `opts.getNowTimeMillis` when it is set
+  private getDefaultNonce() {
+    const nowTimeMillis = this.opts.getNowTimeMillis?.();
+    return nowTimeMillis == null
+      ? getMobileNonce()
+      : getMobileNonce(nowTimeMillis + MOBILE_NONCE_DEFAULT_WINDOW_MS);
   }
 
   // Spelled out as an intersection rather than `MobileServerPublicQueryRequest<T>`: the latter is an indexed
@@ -2191,7 +2210,7 @@ export class MobileClient {
       | 'create_feed_comment_image_uploads',
     params: MobileCreateFeedImageUploadParams,
   ): Promise<MobileSocialFeedUploadedImage> {
-    const nonce = params.nonce ?? getMobileNonce();
+    const nonce = params.nonce ?? this.getDefaultNonce();
     // Match the signed body's field lengths so oversized requests fail before prompting the wallet.
     const sizePayload = {
       type,

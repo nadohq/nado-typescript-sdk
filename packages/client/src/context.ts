@@ -63,6 +63,9 @@ interface NadoClientContextOpts {
   clientType?: string;
   // If provided, the mobile client authenticates with the app's Login Session instead of signing each request
   mobileLoginSession?: MobileLoginSessionOpts;
+  // If provided, returns the current time in millis and replaces Date.now() when a service client defaults a nonce
+  // or recvTime. Pass a server-synced time (ex. from EngineClient.getTime) so signed requests survive device clock drift
+  getNowTimeMillis?: () => number;
 }
 
 /**
@@ -73,6 +76,9 @@ interface NadoClientContextChainEnvOpts {
   clientType?: string;
   // If provided, the mobile client authenticates with the app's Login Session instead of signing each request
   mobileLoginSession?: MobileLoginSessionOpts;
+  // If provided, returns the current time in millis and replaces Date.now() when a service client defaults a nonce
+  // or recvTime. Pass a server-synced time (ex. from EngineClient.getTime) so signed requests survive device clock drift
+  getNowTimeMillis?: () => number;
 }
 
 /**
@@ -111,13 +117,14 @@ export function createClientContext(
     otcEndpoint,
     clientType,
     mobileLoginSession,
+    getNowTimeMillis,
   } = ((): NadoClientContextOpts => {
     // Custom endpoint options
     if (!('chainEnv' in opts)) {
       return opts;
     }
 
-    const { chainEnv, clientType, mobileLoginSession } = opts;
+    const { chainEnv, clientType, mobileLoginSession, getNowTimeMillis } = opts;
     return {
       contractAddresses: NADO_DEPLOYMENTS[chainEnv],
       engineEndpoint: ENGINE_CLIENT_ENDPOINTS[chainEnv],
@@ -129,6 +136,7 @@ export function createClientContext(
       otcEndpoint: OTC_CLIENT_ENDPOINTS[chainEnv],
       clientType,
       mobileLoginSession,
+      getNowTimeMillis,
     };
   })();
   const { publicClient, walletClient, linkedSignerWalletClient } = accountOpts;
@@ -137,6 +145,7 @@ export function createClientContext(
     walletClient,
     linkedSignerWalletClient,
     clientType,
+    getNowTimeMillis,
   });
   const indexerClient = new IndexerClient({
     url: indexerEndpoint,
@@ -144,6 +153,7 @@ export function createClientContext(
     walletClient,
     linkedSignerWalletClient,
     clientType,
+    getNowTimeMillis,
   });
 
   return {
@@ -197,6 +207,7 @@ export function createClientContext(
       walletClient,
       linkedSignerWalletClient,
       clientType,
+      getNowTimeMillis,
     }),
     mobileClient: new MobileClient({
       url: mobileEndpoint,
@@ -206,6 +217,7 @@ export function createClientContext(
       indexerClient,
       clientType,
       loginSession: mobileLoginSession,
+      getNowTimeMillis,
     }),
     // Nuanze is read-only and credential-free, so it takes no signer or client type
     nuanzeClient: new NuanzeClient({

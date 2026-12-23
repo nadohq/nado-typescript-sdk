@@ -169,6 +169,9 @@ export interface IndexerClientOpts {
   linkedSignerWalletClient?: WalletClientWithAccount;
   // If provided, identifies the calling client, sent as a header with every request
   clientType?: string;
+  // If provided, returns the current time in millis and replaces Date.now() when defaulting a nonce or recvTime.
+  // Pass a server-synced time (ex. from EngineClient.getTime) so signed requests survive device clock drift.
+  getNowTimeMillis?: () => number;
 }
 
 type IndexerQueryRequestBody = Partial<IndexerServerQueryRequestByType>;
@@ -948,7 +951,7 @@ export class IndexerBaseClient {
     params: RegisterLeaderboardParams,
   ): Promise<RegisterLeaderboardResponse> {
     const signatureParams: EIP712LeaderboardAuthenticationParams = {
-      expiration: toIntegerString(params.recvTime ?? getDefaultRecvTime()),
+      expiration: toIntegerString(params.recvTime ?? this.getDefaultRecvTime()),
       subaccountName: params.subaccountName,
       subaccountOwner: params.subaccountOwner,
       contestIds: params.contestIds,
@@ -1242,7 +1245,7 @@ export class IndexerBaseClient {
     params: ConnectSocialAccountParams,
   ): Promise<ConnectSocialAccountResponse> {
     const signatureParams: EIP712SocialAuthenticationParams = {
-      expiration: toIntegerString(params.recvTime ?? getDefaultRecvTime()),
+      expiration: toIntegerString(params.recvTime ?? this.getDefaultRecvTime()),
       subaccountName: params.subaccountName,
       subaccountOwner: params.subaccountOwner,
       provider: params.provider,
@@ -1316,7 +1319,7 @@ export class IndexerBaseClient {
     params: RevokeSocialAccountParams,
   ): Promise<RevokeSocialAccountResponse> {
     const signatureParams: EIP712SocialAuthenticationParams = {
-      expiration: toIntegerString(params.recvTime ?? getDefaultRecvTime()),
+      expiration: toIntegerString(params.recvTime ?? this.getDefaultRecvTime()),
       subaccountName: params.subaccountName,
       subaccountOwner: params.subaccountOwner,
       provider: params.provider,
@@ -1409,6 +1412,11 @@ export class IndexerBaseClient {
     this.checkResponseStatus(response);
 
     return mapValues(response.data, mapIndexerV2Symbols);
+  }
+
+  // Default recvTime for a nonce or signature, from `opts.getNowTimeMillis` when it is set
+  private getDefaultRecvTime() {
+    return getDefaultRecvTime(this.opts.getNowTimeMillis?.());
   }
 
   protected query<TRequestType extends IndexerServerQueryRequestType>(
