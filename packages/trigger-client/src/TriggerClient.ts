@@ -55,6 +55,9 @@ export interface TriggerClientOpts {
   linkedSignerWalletClient?: WalletClientWithAccount;
   // If provided, identifies the calling client, sent as a header with every request
   clientType?: string;
+  // If provided, returns the current time in millis and replaces Date.now() when defaulting a nonce or recvTime.
+  // Pass a server-synced time (ex. from EngineClient.getTime) so signed requests survive device clock drift.
+  getNowTimeMillis?: () => number;
 }
 
 /**
@@ -112,7 +115,7 @@ export class TriggerClient {
   async cancelTriggerOrders(params: TriggerCancelOrdersParams) {
     const cancelOrdersParams: EIP712CancelOrdersParams = {
       digests: params.digests,
-      nonce: params.nonce ?? getOrderNonce(),
+      nonce: params.nonce ?? getOrderNonce(this.getDefaultRecvTime()),
       productIds: params.productIds,
       subaccountName: params.subaccountName,
       subaccountOwner: params.subaccountOwner,
@@ -134,7 +137,7 @@ export class TriggerClient {
 
   async cancelProductOrders(params: TriggerCancelProductOrdersParams) {
     const cancelProductOrdersParams: EIP712CancelProductOrdersParams = {
-      nonce: params.nonce ?? getOrderNonce(),
+      nonce: params.nonce ?? getOrderNonce(this.getDefaultRecvTime()),
       productIds: params.productIds,
       subaccountName: params.subaccountName,
       subaccountOwner: params.subaccountOwner,
@@ -162,7 +165,7 @@ export class TriggerClient {
     const updateDependencyParams: EIP712UpdateDependencyParams = {
       oldDigest: params.oldDigest,
       newDigest: params.newDigest,
-      nonce: params.nonce ?? getOrderNonce(),
+      nonce: params.nonce ?? getOrderNonce(this.getDefaultRecvTime()),
       subaccountName: params.subaccountName,
       subaccountOwner: params.subaccountOwner,
     };
@@ -190,7 +193,7 @@ export class TriggerClient {
   ): Promise<TriggerListOrdersResponse> {
     const signatureParams: EIP712ListTriggerOrdersParams = {
       // Default to 90 seconds from now if no recvTime is provided
-      recvTime: toIntegerString(params.recvTime ?? getDefaultRecvTime()),
+      recvTime: toIntegerString(params.recvTime ?? this.getDefaultRecvTime()),
       subaccountName: params.subaccountName,
       subaccountOwner: params.subaccountOwner,
     };
@@ -215,7 +218,7 @@ export class TriggerClient {
     params: TriggerListOrdersUnsignedParams,
   ): Promise<TriggerListOrdersResponse> {
     const signatureParams: EIP712ListTriggerOrdersParams = {
-      recvTime: toIntegerString(getDefaultRecvTime()),
+      recvTime: toIntegerString(this.getDefaultRecvTime()),
       subaccountName: params.subaccountName,
       subaccountOwner: params.subaccountOwner,
     };
@@ -260,7 +263,7 @@ export class TriggerClient {
       price: params.order.price,
       subaccountName: params.order.subaccountName,
       subaccountOwner: params.order.subaccountOwner,
-      nonce: params.nonce ?? getOrderNonce(),
+      nonce: params.nonce ?? getOrderNonce(this.getDefaultRecvTime()),
       appendix: params.order.appendix,
     };
     const signature = await this.sign(
@@ -282,6 +285,11 @@ export class TriggerClient {
       // The service rejects an explicit null here, so the key is left out entirely
       ...(params.routingMode ? { routing_mode: params.routingMode } : {}),
     };
+  }
+
+  // Default recvTime for a nonce or signature, from `opts.getNowTimeMillis` when it is set
+  private getDefaultRecvTime() {
+    return getDefaultRecvTime(this.opts.getNowTimeMillis?.());
   }
 
   protected async queryListOrders(

@@ -56,6 +56,7 @@ export class NadoClient {
         otcEndpoint: this.context.otcClient.opts.url,
         clientType: this.context.clientType,
         mobileLoginSession: this.context.mobileClient.opts.loginSession,
+        getNowTimeMillis: this.context.engineClient.opts.getNowTimeMillis,
       },
       {
         walletClient,

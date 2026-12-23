@@ -708,6 +708,10 @@ session = await mobile.login({
 `createNadoClient`, pass `mobileLoginSession` next to `chainEnv`. `login` throws `WalletNotProvidedError` when the
 chosen `signer` is not set; it never falls back to the other one.
 
+Signed requests default their `nonce` from `Date.now()`. To sign with a server-synced clock instead, pass
+`getNowTimeMillis` to the client (or next to `chainEnv` in `createNadoClient`). A `nonce` passed to a method
+still takes precedence.
+
 `getSession` is read once per signed request. When it returns a session that covers the request's subaccount,
 every signed query and execute (including `submitTip` and image uploads) sends `Authorization: Bearer
 <accessToken>` with `sender` and without `signature` / `nonce`, and asks no wallet to sign. The signing params

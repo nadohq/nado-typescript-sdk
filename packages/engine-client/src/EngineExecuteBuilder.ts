@@ -1,6 +1,7 @@
 import {
   EIP712OrderParams,
   EIP712OrderSignerValues,
+  getDefaultRecvTime,
   getNadoEIP712Values,
   getOrderNonce,
   SignableRequestType,
@@ -441,6 +442,8 @@ export class EngineExecuteBuilder {
     if (params.nonce) {
       return params.nonce;
     }
-    return getOrderNonce();
+    return getOrderNonce(
+      getDefaultRecvTime(this.engineClient.opts.getNowTimeMillis?.()),
+    );
   }
 }

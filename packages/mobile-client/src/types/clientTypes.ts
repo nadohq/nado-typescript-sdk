@@ -638,7 +638,8 @@ export interface MobileSignedRequestParams extends Subaccount, SignatureParams {
    * Optional nonce from {@link getMobileNonce}. For clock synchronization, use EngineWebClient.getTime()
    * from @nadohq/engine-client as a reference; the mobile service has no time endpoint. The receive deadline
    * must be later than mobile server time and no more than 100 seconds ahead, expressed in milliseconds.
-   * The SDK does not fetch server time automatically.
+   * The SDK does not fetch server time automatically; pass `getNowTimeMillis` to the client to default the
+   * nonce from a synced clock.
    */
   nonce?: bigint;
 }
