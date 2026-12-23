@@ -967,7 +967,7 @@ export interface MobileTrackedTraderProfile {
   verified: boolean;
   /** Size and profit cohorts; empty when the data provider has none or the profile is claimed. */
   labels: string[];
-  /** 30-day perp profit; null when the data provider has none. */
+  /** 30-day perp profit; null when the data provider has none or the profile is private. */
   perpPnl30d: BigNumber | null;
   /** Whether the owner claimed the profile. */
   linked: boolean;
