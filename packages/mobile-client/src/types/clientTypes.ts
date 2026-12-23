@@ -1,3 +1,4 @@
+import type { GetIndexerPortfolioResponse } from '@nadohq/indexer-client';
 import {
   BigNumberish,
   EIP712WithdrawCollateralV2Values,
@@ -956,9 +957,13 @@ export interface MobileTrackedTraderProfile {
   trackedSubaccount: Hex;
   /** The Hyperliquid wallet. */
   wallet: Hex;
+  /** Public name, the owner's Purps name once claimed; null when there is none. */
   displayName: string | null;
+  /** Public avatar URL, the owner's Purps avatar once claimed; null when there is none. */
   avatarUrl: string | null;
+  /** X handle without the `@`; null when the data provider has none. */
   xHandle: string | null;
+  /** Whether the data provider marks the trader as verified. */
   verified: boolean;
   /** Size and profit cohorts; empty when the data provider has none or the profile is claimed. */
   labels: string[];
@@ -984,13 +989,24 @@ export interface MobileTrackedTraderProfile {
 }
 
 /**
+ * Account value and profit history of a tracked trader: the periods of the indexer client's `getPortfolio` that
+ * the backend sends.
+ */
+export type MobileTrackedTraderBalanceChart = Pick<
+  GetIndexerPortfolioResponse,
+  'day' | 'week' | 'month'
+>;
+
+/**
  * One position of a tracked trader. Amounts are x18 units, prices decimal units, and a null value is unknown,
  * never zero.
  */
 export interface MobileTrackedTraderPosition {
   /** The position's own ID, as on the feed's position card. */
   positionId: string;
+  /** Market product ID. */
   productId: number;
+  /** Position direction. */
   direction: MobileFeedTradePositionDirection;
   /** Null until the margin mode has been observed. */
   marginMode: MobileFeedMarginMode | null;
@@ -1000,14 +1016,19 @@ export interface MobileTrackedTraderPosition {
   closeId: string;
   /** Current size; zero once closed. */
   amount: BigNumber;
+  /** Entry price; null when unknown. */
   averageEntryPrice: BigNumber | null;
   /** A closed position's exit price; null while open. */
   averageExitPrice: BigNumber | null;
+  /** Last stored notional while open, or the notional at the close; null when unknown. */
   notional: BigNumber | null;
+  /** Effective leverage, or an unknown basis with no value. */
   leverage: MobileSocialFeedLeverage;
+  /** Unrealized PnL while open; the final PnL including fees and funding once closed. */
   pnl: MobileSocialFeedPnl;
   /** Trading profit before fees and funding; null until settled. */
   realizedPnl: BigNumber | null;
+  /** Funding; null until read. */
   netFundingPayment: BigNumber | null;
   /** Net entry cost while open; null when closed. */
   netEntryUnrealized: BigNumber | null;
@@ -1017,7 +1038,9 @@ export interface MobileTrackedTraderPosition {
   updateTimestamp: number;
   /** `liquidate_subaccount` for a liquidation, otherwise null. */
   closeReason: 'liquidate_subaccount' | null;
+  /** Liquidation price as Hyperliquid states it; null when unknown or closed. */
   estimatedLiquidationPrice: BigNumber | null;
+  /** Availability of the liquidation price; `not_applicable` once closed. */
   liquidationPriceQuality: MobileSocialFeedLiquidationPriceQuality;
   /** Time the liquidation price was read, in Unix milliseconds. */
   liquidationPriceAsOfMs: number | null;
@@ -1025,6 +1048,7 @@ export interface MobileTrackedTraderPosition {
 
 /** A page of a tracked trader's positions. */
 export interface MobileTrackedTraderPositionsPage {
+  /** Newest opened first, or newest closed first with `orderByCloseId`. */
   positions: MobileTrackedTraderPosition[];
   /** Pass unchanged to read the next page; null on the last. */
   nextCursor: string | null;

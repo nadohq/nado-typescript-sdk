@@ -121,6 +121,8 @@ export const MOBILE_ERROR_CODES = {
   TIP_NOT_FOUND: 6703,
   /** No tracked Hyperliquid profile exists for the wallet, or it was removed. */
   TRACKED_PROFILE_NOT_FOUND: 6800,
+  /** The tracked Hyperliquid profile is already linked to another account of the wallet. */
+  TRACKED_PROFILE_LINKED_TO_OTHER_ACCOUNT: 6801,
   /** No stored Hyperliquid data exists for the request and Hyperliquid could not be read in time. */
   HYPERLIQUID_UNAVAILABLE: 6802,
   /** Malformed auth body, non-canonical SIWE, isolated subaccount, missing `sender`, or Bearer mixed with `signature`/`nonce`. */

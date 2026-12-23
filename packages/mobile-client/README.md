@@ -575,7 +575,7 @@ const claim = await mobile.claimCreatorEarnings({ ...auth, claimId });
 `claimHyperliquidProfile` links the tracked Hyperliquid profile of the signing wallet to the sending Identity. It
 has no fields of its own and is safe to repeat (`created: false`). A wallet with no tracked profile fails with
 `TRACKED_PROFILE_NOT_FOUND` (6800), and a profile already linked to another account of the wallet with
-code 6801.
+`TRACKED_PROFILE_LINKED_TO_OTHER_ACCOUNT` (6801).
 
 ```ts
 const { trackedSubaccount, created } = await mobile.claimHyperliquidProfile(auth);

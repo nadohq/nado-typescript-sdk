@@ -576,13 +576,13 @@ export function mapMobileTrackedTraderProfile(
     xHandle: server.x_handle,
     verified: server.verified,
     labels: server.labels,
-    perpPnl30d: mapTipNullableAmount(server.perp_pnl_30d_x18),
+    perpPnl30d: mapNullableAmount(server.perp_pnl_30d_x18),
     linked: server.linked,
     privateMode: server.private_mode,
-    balance: mapTipNullableAmount(server.balance_x18),
-    cash: mapTipNullableAmount(server.cash_x18),
-    accountRisk: mapTipNullableAmount(server.account_risk_x18),
-    accountLeverage: mapTipNullableAmount(server.account_leverage_x18),
+    balance: mapNullableAmount(server.balance_x18),
+    cash: mapNullableAmount(server.cash_x18),
+    accountRisk: mapNullableAmount(server.account_risk_x18),
+    accountLeverage: mapNullableAmount(server.account_leverage_x18),
     accountAsOfMs: server.account_as_of_ms,
   };
 }
@@ -602,12 +602,12 @@ export function mapMobileTrackedTraderPositionsPage(
       amount: toBigNumber(position.amount),
       averageEntryPrice: removeDecimals(position.average_entry_price),
       averageExitPrice: removeDecimals(position.average_exit_price_x18),
-      notional: mapTipNullableAmount(position.notional_x18),
+      notional: mapNullableAmount(position.notional_x18),
       leverage: position.leverage,
       pnl: mapMobileSocialFeedPnl(position.pnl),
-      realizedPnl: mapTipNullableAmount(position.realized_pnl),
-      netFundingPayment: mapTipNullableAmount(position.net_funding_payment),
-      netEntryUnrealized: mapTipNullableAmount(position.net_entry_unrealized),
+      realizedPnl: mapNullableAmount(position.realized_pnl),
+      netFundingPayment: mapNullableAmount(position.net_funding_payment),
+      netEntryUnrealized: mapNullableAmount(position.net_entry_unrealized),
       openTimestamp:
         position.open_timestamp === null
           ? null
@@ -2336,9 +2336,9 @@ export function mapMobileTipCollateralMappings(
       submissionIdx: mapping.submission_idx,
       mappingState: mapping.mapping_state,
       classification: mapping.classification,
-      depositTotal: mapTipNullableAmount(mapping.deposit_total_x18),
-      tipTotal: mapTipNullableAmount(mapping.tip_total_x18),
-      ordinaryAmount: mapTipNullableAmount(mapping.ordinary_amount_x18),
+      depositTotal: mapNullableAmount(mapping.deposit_total_x18),
+      tipTotal: mapNullableAmount(mapping.tip_total_x18),
+      ordinaryAmount: mapNullableAmount(mapping.ordinary_amount_x18),
     })),
   };
 }
@@ -2467,8 +2467,8 @@ function mapTipSenderCost(
 ): MobileTipSenderCost {
   return {
     maxFee: toBigNumber(cost.max_fee_x18),
-    actualFee: mapTipNullableAmount(cost.actual_fee_x18),
-    actualTotal: mapTipNullableAmount(cost.actual_total_x18),
+    actualFee: mapNullableAmount(cost.actual_fee_x18),
+    actualTotal: mapNullableAmount(cost.actual_total_x18),
     displayFee: toBigNumber(cost.display_fee_x18),
     displayTotal: toBigNumber(cost.display_total_x18),
     feeBasis: cost.fee_basis,
@@ -2501,7 +2501,7 @@ function mapTipHistoryCommon(
   };
 }
 
-function mapTipNullableAmount(value: string | null): BigNumber | null {
+function mapNullableAmount(value: string | null): BigNumber | null {
   return value === null ? null : toBigNumber(value);
 }
 

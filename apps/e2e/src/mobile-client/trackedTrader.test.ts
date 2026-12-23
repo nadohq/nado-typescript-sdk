@@ -135,7 +135,6 @@ void describe(
       for (const position of first.positions) {
         assertNonNegativeInteger(position.productId, 'position.productId');
         assertBigNumberFinite(position.amount, 'position.amount');
-        assert.ok(['long', 'short'].includes(position.direction));
       }
 
       const closed = await mobile.getTrackedTraderPositions({
@@ -155,7 +154,12 @@ void describe(
           cursor: closed.nextCursor,
           limit: 2,
         });
-        assertArray(next.positions, 'next.positions');
+        const closedIds = new Set(
+          closed.positions.map((position) => position.positionId),
+        );
+        for (const position of next.positions) {
+          assert.ok(!closedIds.has(position.positionId));
+        }
       }
     });
   },

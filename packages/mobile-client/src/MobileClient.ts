@@ -1,9 +1,5 @@
 import type { EngineClient } from '@nadohq/engine-client';
-import {
-  GetIndexerPortfolioResponse,
-  IndexerClient,
-  mapIndexerPortfolio,
-} from '@nadohq/indexer-client';
+import { IndexerClient, mapIndexerPortfolio } from '@nadohq/indexer-client';
 import {
   getNadoClientTypeHeaders,
   QUOTE_PRODUCT_ID,
@@ -207,6 +203,7 @@ import {
   MobileTipCollateralMappings,
   MobileTipDetail,
   MobileTipsHistoryPage,
+  MobileTrackedTraderBalanceChart,
   MobileTrackedTraderPositionsPage,
   MobileTrackedTraderProfile,
   MobileUnregisterExpoTokenParams,
@@ -604,12 +601,12 @@ export class MobileClient {
    * seconds; the volume, trade size and market count series are always empty. The weight is high, so request it
    * only where the chart is shown.
    * @throws {MobileServerFailureError} With `TRACKED_PROFILE_NOT_FOUND` (6800) if the subaccount is not a tracked
-   * trader or the trader asked to be removed, or `HYPERLIQUID_UNAVAILABLE` (6802) if no chart is stored and Hyperliquid could not be read
-   * in time.
+   * trader, the trader asked to be removed or the profile's `privateMode` is true, or `HYPERLIQUID_UNAVAILABLE`
+   * (6802) if no chart is stored and Hyperliquid could not be read in time.
    */
   async getTrackedTraderBalanceChart(
     params: GetMobileTrackedTraderParams,
-  ): Promise<GetIndexerPortfolioResponse> {
+  ): Promise<MobileTrackedTraderBalanceChart> {
     const body: MobileServerPublicQueryRequest<'tracked_trader_balance_chart'> =
       {
         type: 'tracked_trader_balance_chart',
@@ -623,8 +620,9 @@ export class MobileClient {
    * Fetches a page of a tracked trader's Hyperliquid positions, open and closed. Pass `nextCursor` unchanged with
    * the same `open` and `orderByCloseId` to read on.
    * @throws {MobileServerFailureError} With `TRACKED_PROFILE_NOT_FOUND` (6800) if the subaccount is not a tracked
-   * trader or the trader asked to be removed, `INVALID_SOCIAL_FEED_PARAMS` (6310) if `limit` is outside 1-500 or `orderByCloseId` is set
-   * without `open: false`, or `INVALID_FEED_CURSOR` (6301) if the cursor is malformed or was made for the other order.
+   * trader, the trader asked to be removed or the profile's `privateMode` is true, `INVALID_SOCIAL_FEED_PARAMS`
+   * (6310) if `limit` is outside 1-500 or `orderByCloseId` is set without `open: false`, or `INVALID_FEED_CURSOR`
+   * (6301) if the cursor is malformed or was made for the other order.
    */
   async getTrackedTraderPositions(
     params: GetMobileTrackedTraderPositionsParams,
@@ -1111,6 +1109,8 @@ export class MobileClient {
    * @throws {MobileServerFailureError} On invalid parameters, session mismatch or expiry, inaccessible content,
    * unavailable source data, or SOCIAL_FEED_HISTORY_TOO_LARGE when the initial directory exceeds capacity.
    * Restart with a new position session after expiry.
+   * With HYPERLIQUID_UNAVAILABLE (6802) if the trades of a Hyperliquid position that closed before its trader was
+   * tracked could not be loaded in time; a later retry can succeed.
    * @throws {MobileUnsupportedFeedItemError} If a timeline entry or take has an unsupported kind.
    */
   async getPositionHistory(
@@ -1137,6 +1137,8 @@ export class MobileClient {
    * @returns Position metrics, owner, recent actions, response-scope counts, trading hints, and a new session.
    * @throws {MobileServerFailureError} On invalid parameters, inaccessible content, unavailable data,
    * or SOCIAL_FEED_HISTORY_TOO_LARGE when the initial directory exceeds capacity.
+   * With HYPERLIQUID_UNAVAILABLE (6802) if the trades of a Hyperliquid position that closed before its trader was
+   * tracked could not be loaded in time; a later retry can succeed.
    * @throws {MobileUnsupportedFeedItemError} If a timeline entry or take has an unsupported kind.
    */
   async getPositionHistoryAll(
@@ -1742,7 +1744,7 @@ export class MobileClient {
    * @returns The tracked profile's subaccount, the claiming Identity and whether the link is new.
    * @throws {WalletNotProvidedError} If neither a linked signer nor a default wallet is configured.
    * @throws {MobileServerFailureError} With `TRACKED_PROFILE_NOT_FOUND` if the wallet has no tracked profile,
-   * code 6801 if the profile is linked to another account of this wallet, or
+   * `TRACKED_PROFILE_LINKED_TO_OTHER_ACCOUNT` if the profile is linked to another account of this wallet, or
    * `INVALID_IDENTITY_TARGET` if the sender is an isolated subaccount.
    */
   async claimHyperliquidProfile(
