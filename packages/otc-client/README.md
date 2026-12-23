@@ -115,4 +115,6 @@ An ack has `result: null` and sets `error` when the server rejected that request
 `execute` and `getExecutionStatus` return the JSON body for success, failure, and
 `pending_resolution`, including non-200 admission responses. Branch on `status` and
 `recovery_action`, not the HTTP code. `getReady` reports whether a route's quote and deal
-coverage overlap.
+coverage overlap. `getMarkets` lists the products each route has declared. In a browser,
+`getRequiresCloudflareAuth` says whether the page must first pass the challenge at `/challenge`
+on the OTC host.

@@ -27,6 +27,11 @@ export interface OtcGetReadyParams {
   pricerId?: string;
 }
 
+export interface OtcGetMarketsParams {
+  /** Narrows the list to one route. An omitted `pricerId` lists every route. */
+  pricerId?: string;
+}
+
 export interface OtcGetAuthNonceParams {
   /** The 32-byte subaccount the login is bound to. */
   sender: string;
