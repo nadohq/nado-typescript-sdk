@@ -2102,10 +2102,10 @@ export class MobileClient {
 
   // Default nonce for a signed request, from `opts.getNowTimeMillis` when it is set
   private getDefaultNonce() {
-    const nowTimeMillis = this.opts.getNowTimeMillis?.();
-    return nowTimeMillis == null
-      ? getMobileNonce()
-      : getMobileNonce(nowTimeMillis + MOBILE_NONCE_DEFAULT_WINDOW_MS);
+    return getMobileNonce(
+      (this.opts.getNowTimeMillis?.() ?? Date.now()) +
+        MOBILE_NONCE_DEFAULT_WINDOW_MS,
+    );
   }
 
   // Spelled out as an intersection rather than `MobileServerPublicQueryRequest<T>`: the latter is an indexed
