@@ -161,7 +161,8 @@ void describe(
     });
 
     void test('rejects an unknown method with a string error', async () => {
-      ws.send(JSON.stringify({ method: 'ping', id: 3 }));
+      // Not `ping`: the service answers that with its clock
+      ws.send(JSON.stringify({ method: 'not_a_method', id: 3 }));
 
       const ack = await nextMessageOfKind(
         (m): m is OtcServerRfqAck => isAck(m) && m.id === 3,
