@@ -84,6 +84,8 @@ Check the diff against `AGENTS.md` and `docs/STYLEGUIDE.md`, especially:
   `context.skip(...)` path for live-data conditions and no environment gates.
   Unit tests for pure local logic. No mock-transport tests for thin wrappers.
 - **Comments**: no narration of what code does; no diff-explaining comments.
+- **New patterns and hacks**: name every new pattern, bad pattern or hack the
+  diff adds, or say there are none.
 
 Cite the specific rule with each finding so it can be resolved or rebutted
 against the rule, not re-argued.

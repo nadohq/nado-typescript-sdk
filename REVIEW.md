@@ -14,6 +14,9 @@ change behavior for existing callers are the most important things to review for
 changes that work but drift from an established pattern, duplicate something that already exists, or
 add a layer the SDK does not need.
 
+On every review, say whether the change adds a new pattern, a bad pattern or a hack. Name each one with
+its location and the existing way to do it, or say there are none.
+
 ## What Important means here
 
 Reserve 🔴 Important for findings that change behavior or mislead a caller:
