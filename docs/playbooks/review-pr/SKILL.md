@@ -85,7 +85,8 @@ Check the diff against `AGENTS.md` and `docs/STYLEGUIDE.md`, especially:
   Unit tests for pure local logic. No mock-transport tests for thin wrappers.
 - **Comments**: no narration of what code does; no diff-explaining comments.
 - **New patterns and hacks**: name every new pattern, bad pattern or hack the
-  diff adds, or say there are none.
+  diff adds, or say there are none. Propose a better alternative for each,
+  using an existing pattern where there is one.
 
 Cite the specific rule with each finding so it can be resolved or rebutted
 against the rule, not re-argued.
