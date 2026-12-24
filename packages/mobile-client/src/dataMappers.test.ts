@@ -21,6 +21,7 @@ import {
   mapMobileSocialFeedPositionHistory,
   mapMobileSocialFeedPositionPatch,
   mapMobileSocialFeedPositionThoughts,
+  mapMobileSocialFeedPost,
   mapMobileSocialFeedPresence,
   mapMobileSocialFeedRoiBasis,
   mapMobileSocialFeedThreadGroup,
@@ -83,6 +84,7 @@ const post: MobileServerSocialFeedPost = {
   mentions: [],
   position: {
     position_id: '22222222-2222-4222-8222-222222222222',
+    source: 'nado',
     product_id: 2,
     market: {
       product_id: 2,
@@ -188,6 +190,7 @@ const reply: MobileServerSocialFeedReply = {
     text_excerpt: 'BTC 回踩后继续持有多仓。',
     position: {
       position_id: '22222222-2222-4222-8222-222222222222',
+      source: 'nado',
       market: {
         product_id: 2,
         symbol: 'BTC-PERP',
@@ -276,6 +279,7 @@ const history: MobileServerSocialFeedPositionHistoryResponse = {
   owner: post.author,
   position: {
     position_id: '22222222-2222-4222-8222-222222222222',
+    source: 'nado',
     product_id: 2,
     market: {
       product_id: 2,
@@ -382,6 +386,7 @@ const history: MobileServerSocialFeedPositionHistoryResponse = {
         mentions: [],
         position: {
           position_id: '22222222-2222-4222-8222-222222222222',
+          source: 'nado',
           product_id: 2,
           market: {
             product_id: 2,
@@ -545,6 +550,31 @@ describe('[mobile-client]: content mapping', () => {
     expect(candidate.canPublish).toBe(reason === null);
   });
 
+  it('maps a Hyperliquid position with no margin mode, stated cross leverage and a linked author', () => {
+    const mapped = mapMobileSocialFeedPost({
+      ...post,
+      author: { ...post.author, linked: true },
+      position: {
+        ...post.position,
+        source: 'hyperliquid',
+        margin_mode: null,
+        leverage: { value: '5', basis: 'effective' },
+        leverage_at_ms: 1791072000000,
+        pnl: { ...post.position.pnl, amount_x18: null, quality: 'unavailable' },
+      },
+    });
+
+    expect(mapped.author.linked).toBe(true);
+    expect(mapped.position.source).toBe('hyperliquid');
+    expect(mapped.position.marginMode).toBeNull();
+    expect(mapped.position.leverage).toEqual({
+      value: '5',
+      basis: 'effective',
+    });
+    expect(mapped.position.pnl.amount).toBeNull();
+    expect('linked' in mapMobileSocialFeedPost(post).author).toBe(false);
+  });
+
   it('maps all supported item kinds without dropping items or page metadata', () => {
     const items: MobileServerSocialFeedItem[] = [
       {
@@ -559,6 +589,7 @@ describe('[mobile-client]: content mapping', () => {
         kind: 'trade_row',
         action: 'increased',
         position_id: post.position.position_id,
+        source: 'nado',
         direction: 'long',
         margin_mode: 'cross',
         leverage: { value: null, basis: 'not_applicable' },

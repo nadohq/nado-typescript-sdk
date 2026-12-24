@@ -302,7 +302,7 @@ const detail = await mobile.getFeedItem({ tipId });
 Tip has `kind: 'tip'`, sender/recipient profiles, `netAmount` in x18 units, background metadata, and a
 nullable `original` preview. Its author is the sender; `market` and `drawing` are null and it has no
 position. Replies beneath a Tip may also have `market: null`. A nonempty `feedTypes` filter that omits
-`tips` excludes Tips, as do `marketCategory` and `minimumNotional`.
+`tips` excludes Tips, as do `marketCategory`, `minimumNotional` and `source`.
 Tip patches refresh participants, interactions, original previews, and availability while preserving
 the complete item's existing amount and payment identifiers.
 
@@ -335,6 +335,36 @@ lists, including `tips`. Top Traders, profile, market, and position feeds also a
 matching items within their scope or an empty page. Add shared filters once to the tuple; the union is
 derived from it. `MobileSocialFeedItem` separately models returned item variants, so adding an item
 variant alone does not require another filter type.
+
+### Tracked Hyperliquid traders
+
+Feeds also carry the trades of tracked Hyperliquid wallets. Every position, trade card, post, trade row and
+compact position states its `source` (`nado` or `hyperliquid`), and all six feed lists accept an optional
+`source` filter, which also excludes Tips. A tracked trader's author has `linked`, whether its owner claimed the
+profile; it is absent for a Nado author. A Hyperliquid position has a `null` `marginMode` until its margin mode
+has been observed, may state `leverage` with basis `effective` in cross margin, and can have an unavailable
+`pnl`. Reuse the same `source` when paging a session.
+
+```ts
+const page = await mobile.getForYouFeed({ source: 'hyperliquid', limit: 20 });
+```
+
+A tracked trader's `subaccount` (a feed author's `subaccount`, a hash of the wallet) has three unsigned reads, each
+failing with `TRACKED_PROFILE_NOT_FOUND` (6800) for an unknown trader or one that asked to be removed.
+`getTrackedTraderProfile` returns the stored profile and the account numbers (`balance`, `cash`, `accountRisk`,
+`accountLeverage`, in x18 units); each is `null`, never zero, while unknown. A profile claimed by a private Purps
+account has `privateMode`: its account numbers are `null`, and its chart and positions are not found.
+`getTrackedTraderBalanceChart` returns the indexer client's `getPortfolio` shape for the `day`, `week` and `month`
+ranges, so the same chart can show it: values are plain USD decimals, not x18, and only the account value and PnL
+series have points. It fails with `HYPERLIQUID_UNAVAILABLE` (6802) when no chart is stored and Hyperliquid cannot be
+read in time. `getTrackedTraderPositions` pages open and closed positions with an opaque `nextCursor`; pass it back
+unchanged with the same `open` and `orderByCloseId`, which needs `open: false`.
+
+```ts
+const profile = await mobile.getTrackedTraderProfile({ subaccount });
+const chart = await mobile.getTrackedTraderBalanceChart({ subaccount });
+const { positions, nextCursor } = await mobile.getTrackedTraderPositions({ subaccount, open: false, limit: 20 });
+```
 
 ### Position history and thoughts
 
@@ -480,7 +510,8 @@ const source = isMobileSocialFeedUploadedImage(image)
 `setUsername`, `setBio`, `createAvatarUpload`, `setAvatar`, `setPrivateMode`, `registerExpoToken`, `setFollow`,
 `createFeedPost`, `createFeedComment`, `createFeedPostImageUpload`, `createFeedCommentImageUpload`,
 `createFeedChartDrawing`, `updateFeedChartDrawing`, `setFeedLike`, `registerExpoTokenV2`,
-`updateNotificationSubscriptions`, `recordProductEvents`, `submitTip`, `markTipsSeen`, `markNotificationsSeen`.
+`updateNotificationSubscriptions`, `recordProductEvents`, `submitTip`, `markTipsSeen`, `markNotificationsSeen`,
+`claimHyperliquidProfile`.
 
 Upload images one at a time with the multipart helpers (≤ 2 MiB whole request), then pass ordered ready
 `imageIds` to `createFeedPost` / `createFeedComment`. The SDK throws `RangeError` before requesting a signature or sending a request
@@ -539,6 +570,15 @@ original claim. Claims below `summary.minClaim` are rejected. Track an open clai
 ```ts
 const claimId = crypto.randomUUID();
 const claim = await mobile.claimCreatorEarnings({ ...auth, claimId });
+```
+
+`claimHyperliquidProfile` links the tracked Hyperliquid profile of the signing wallet to the sending Identity. It
+has no fields of its own and is safe to repeat (`created: false`). A wallet with no tracked profile fails with
+`TRACKED_PROFILE_NOT_FOUND` (6800), and a profile already linked to another account of the wallet with
+`TRACKED_PROFILE_LINKED_TO_OTHER_ACCOUNT` (6801).
+
+```ts
+const { trackedSubaccount, created } = await mobile.claimHyperliquidProfile(auth);
 ```
 
 ### Notifications V2

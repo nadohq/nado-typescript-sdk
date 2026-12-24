@@ -21,6 +21,7 @@ import {
   MobileAvatarPreset,
   MobileAvatarSelection,
   MobileAvatarUpload,
+  MobileClaimHyperliquidProfileResult,
   MobileCreatorActiveClaim,
   MobileCreatorClaim,
   MobileCreatorEarningsSummary,
@@ -124,6 +125,8 @@ import {
   MobileTipParticipant,
   MobileTipSenderCost,
   MobileTipsHistoryPage,
+  MobileTrackedTraderPositionsPage,
+  MobileTrackedTraderProfile,
   SearchMobileProfilesParams,
 } from './types/clientTypes';
 import { MobileUnsupportedFeedItemError } from './types/MobileUnsupportedFeedItemError';
@@ -136,6 +139,7 @@ import {
 import {
   MobileServerAttributeOrdersResponse,
   MobileServerAvatarUploadResponse,
+  MobileServerClaimHyperliquidProfileResponse,
   MobileServerFollowBatchResponse,
   MobileServerFollowMutationResponse,
   MobileServerSocialFeedCommentResponse,
@@ -204,6 +208,7 @@ import {
   MobileServerTipParticipant,
   MobileServerTipSenderCost,
   MobileServerTipWithdrawal,
+  MobileServerTrackedTraderProfile,
   MobileSocialFeedMention,
 } from './types/serverModelTypes';
 import {
@@ -236,6 +241,7 @@ import {
   MobileServerSocialFeedWatchersResponse,
   MobileServerTipCollateralMappingsResponse,
   MobileServerTipsHistoryResponse,
+  MobileServerTrackedTraderPositionsResponse,
 } from './types/serverQueryTypes';
 import {
   MobileServerFollowListRequest,
@@ -555,6 +561,77 @@ export function mapMobileCreatorClaim(
     creditedAtMs: server.credited_at_ms,
     txHash: server.tx_hash,
     failureReason: server.failure_reason,
+  };
+}
+
+/** Maps a tracked trader's profile, keeping x18 amounts and ratios and every unknown as null. */
+export function mapMobileTrackedTraderProfile(
+  server: MobileServerTrackedTraderProfile,
+): MobileTrackedTraderProfile {
+  return {
+    trackedSubaccount: server.tracked_subaccount,
+    wallet: server.wallet,
+    displayName: server.display_name,
+    avatarUrl: server.avatar_url,
+    xHandle: server.x_handle,
+    verified: server.verified,
+    labels: server.labels,
+    perpPnl30d: mapNullableAmount(server.perp_pnl_30d_x18),
+    linked: server.linked,
+    privateMode: server.private_mode,
+    balance: mapNullableAmount(server.balance_x18),
+    cash: mapNullableAmount(server.cash_x18),
+    accountRisk: mapNullableAmount(server.account_risk_x18),
+    accountLeverage: mapNullableAmount(server.account_leverage_x18),
+    accountAsOfMs: server.account_as_of_ms,
+  };
+}
+
+/** Maps a page of a tracked trader's positions, dropping the Nado fields a Hyperliquid position never fills. */
+export function mapMobileTrackedTraderPositionsPage(
+  server: MobileServerTrackedTraderPositionsResponse,
+): MobileTrackedTraderPositionsPage {
+  return {
+    positions: server.positions.map((position) => ({
+      positionId: position.position_id,
+      productId: position.product_id,
+      direction: position.direction ? 'long' : 'short',
+      marginMode: position.margin_mode,
+      openId: position.open_id,
+      closeId: position.close_id,
+      amount: toBigNumber(position.amount),
+      averageEntryPrice: removeDecimals(position.average_entry_price),
+      averageExitPrice: removeDecimals(position.average_exit_price_x18),
+      notional: mapNullableAmount(position.notional_x18),
+      leverage: position.leverage,
+      pnl: mapMobileSocialFeedPnl(position.pnl),
+      realizedPnl: mapNullableAmount(position.realized_pnl),
+      netFundingPayment: mapNullableAmount(position.net_funding_payment),
+      netEntryUnrealized: mapNullableAmount(position.net_entry_unrealized),
+      openTimestamp:
+        position.open_timestamp === null
+          ? null
+          : Number(position.open_timestamp),
+      updateTimestamp: Number(position.update_timestamp),
+      closeReason: position.close_reason,
+      estimatedLiquidationPrice: removeDecimals(
+        position.estimated_liquidation_price_x18,
+      ),
+      liquidationPriceQuality: position.liquidation_price_quality,
+      liquidationPriceAsOfMs: position.liquidation_price_as_of_ms,
+    })),
+    nextCursor: server.next_cursor,
+  };
+}
+
+/** Maps the link created or found by a Hyperliquid profile claim. */
+export function mapMobileClaimHyperliquidProfileResult(
+  server: MobileServerClaimHyperliquidProfileResponse,
+): MobileClaimHyperliquidProfileResult {
+  return {
+    trackedSubaccount: server.tracked_subaccount,
+    purpsSubaccount: server.purps_subaccount,
+    created: server.created,
   };
 }
 
@@ -912,6 +989,7 @@ export function mapMobileSocialFeedAuthor(
         : mapMobileSocialFeedTraderBadge(server.trader_badge),
     tradingStyle: server.trading_style,
     traderDataStatus: server.trader_data_status,
+    ...(server.linked === undefined ? {} : { linked: server.linked }),
   };
 }
 
@@ -959,6 +1037,7 @@ export function mapMobileSocialFeedPositionPatch(
 ): MobileSocialFeedPositionPatch {
   return {
     positionId: server.position_id,
+    source: server.source,
     positionVersion: server.position_version,
     stateAsOfMs: server.state_as_of_ms,
     entryPrice: removeDecimals(server.entry_price_x18),
@@ -1182,6 +1261,7 @@ export function mapMobileSocialFeedTradeRowBase(
     ...mapMobileSocialFeedItemBase(server),
     kind: server.kind,
     positionId: server.position_id,
+    source: server.source,
     direction: server.direction,
     marginMode: server.margin_mode,
     leverage: server.leverage,
@@ -1515,6 +1595,7 @@ export function mapMobileSocialFeedListParamsToServer(
   return {
     feed_types: params.feedTypes,
     minimum_notional: params.minimumNotional,
+    source: params.source,
     limit: params.limit,
     session_id: params.sessionId,
     cursor: params.cursor,
@@ -1586,6 +1667,7 @@ export function mapMobileSocialFeedCompactCard(
         ? null
         : {
             positionId: server.position.position_id,
+            source: server.position.source,
             market: mapMobileSocialFeedMarket(server.position.market),
             direction: server.position.direction,
             state: server.position.state,
@@ -2254,9 +2336,9 @@ export function mapMobileTipCollateralMappings(
       submissionIdx: mapping.submission_idx,
       mappingState: mapping.mapping_state,
       classification: mapping.classification,
-      depositTotal: mapTipNullableAmount(mapping.deposit_total_x18),
-      tipTotal: mapTipNullableAmount(mapping.tip_total_x18),
-      ordinaryAmount: mapTipNullableAmount(mapping.ordinary_amount_x18),
+      depositTotal: mapNullableAmount(mapping.deposit_total_x18),
+      tipTotal: mapNullableAmount(mapping.tip_total_x18),
+      ordinaryAmount: mapNullableAmount(mapping.ordinary_amount_x18),
     })),
   };
 }
@@ -2385,8 +2467,8 @@ function mapTipSenderCost(
 ): MobileTipSenderCost {
   return {
     maxFee: toBigNumber(cost.max_fee_x18),
-    actualFee: mapTipNullableAmount(cost.actual_fee_x18),
-    actualTotal: mapTipNullableAmount(cost.actual_total_x18),
+    actualFee: mapNullableAmount(cost.actual_fee_x18),
+    actualTotal: mapNullableAmount(cost.actual_total_x18),
     displayFee: toBigNumber(cost.display_fee_x18),
     displayTotal: toBigNumber(cost.display_total_x18),
     feeBasis: cost.fee_basis,
@@ -2419,7 +2501,7 @@ function mapTipHistoryCommon(
   };
 }
 
-function mapTipNullableAmount(value: string | null): BigNumber | null {
+function mapNullableAmount(value: string | null): BigNumber | null {
   return value === null ? null : toBigNumber(value);
 }
 

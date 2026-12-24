@@ -1,3 +1,4 @@
+import type { GetIndexerPortfolioResponse } from '@nadohq/indexer-client';
 import {
   BigNumberish,
   EIP712WithdrawCollateralV2Values,
@@ -42,6 +43,7 @@ import {
   MobileSocialFeedPositionDisplayBasis,
   MobileSocialFeedPositionResolution,
   MobileSocialFeedPositionResolutionReason,
+  MobileSocialFeedPositionSource,
   MobileSocialFeedPositionState,
   MobileSocialFeedPresenceState,
   MobileSocialFeedReadSessionMode,
@@ -927,6 +929,143 @@ export interface MobileClaimCreatorEarningsParams extends MobileSignedRequestPar
 }
 
 /**
+ * Params for {@link MobileClient.claimHyperliquidProfile}. The sender must be an Identity Subaccount, and its
+ * wallet is the Hyperliquid wallet whose tracked profile is claimed.
+ */
+export type MobileClaimHyperliquidProfileParams = MobileSignedRequestParams;
+
+/** Params for {@link MobileClient.getTrackedTraderProfile} and {@link MobileClient.getTrackedTraderBalanceChart}. */
+export interface GetMobileTrackedTraderParams {
+  /** The tracked trader's subaccount, the `tracked_subaccount` of its profile. */
+  subaccount: Subaccount;
+}
+
+/** Params for {@link MobileClient.getTrackedTraderPositions}. */
+export interface GetMobileTrackedTraderPositionsParams extends GetMobileTrackedTraderParams {
+  /** True for open positions only, false for closed only; omit for both. */
+  open?: boolean;
+  /** Order by close instead of open; requires `open: false`. */
+  orderByCloseId?: boolean;
+  /** `nextCursor` of the previous page, with the same `open` and `orderByCloseId`. */
+  cursor?: string;
+  /** Page size, 1-500; the backend defaults to 100. */
+  limit?: number;
+}
+
+/** Stored profile and Hyperliquid account numbers of a tracked trader. Amounts and ratios are x18 units. */
+export interface MobileTrackedTraderProfile {
+  /** The tracked trader's subaccount, a hash of the wallet. */
+  trackedSubaccount: Hex;
+  /** The Hyperliquid wallet. */
+  wallet: Hex;
+  /** Public name, the owner's Purps name once claimed; null when there is none. */
+  displayName: string | null;
+  /** Public avatar URL, the owner's Purps avatar once claimed; null when there is none. */
+  avatarUrl: string | null;
+  /** X handle without the `@`; null when the data provider has none. */
+  xHandle: string | null;
+  /** Whether the data provider marks the trader as verified. */
+  verified: boolean;
+  /** Size and profit cohorts; empty when the data provider has none or the profile is claimed. */
+  labels: string[];
+  /** 30-day perp profit; null when the data provider has none or the profile is private. */
+  perpPnl30d: BigNumber | null;
+  /** Whether the owner claimed the profile. */
+  linked: boolean;
+  /**
+   * Whether the Purps account that claimed the profile is private. The account numbers are then null, and the
+   * balance chart and positions fail with `TRACKED_PROFILE_NOT_FOUND`.
+   */
+  privateMode: boolean;
+  /** Perp account value; null when the account was never read, never zero. */
+  balance: BigNumber | null;
+  /** Withdrawable amount; null when the account was never read. */
+  cash: BigNumber | null;
+  /** Cross margin ratio; null when unknown or the cross account value is zero. */
+  accountRisk: BigNumber | null;
+  /** Total notional over account value; null when unknown or the account value is zero. */
+  accountLeverage: BigNumber | null;
+  /** Time Hyperliquid read the account, in Unix milliseconds; null when never read. */
+  accountAsOfMs: number | null;
+}
+
+/**
+ * Account value and profit history of a tracked trader: the periods of the indexer client's `getPortfolio` that
+ * the backend sends.
+ */
+export type MobileTrackedTraderBalanceChart = Pick<
+  GetIndexerPortfolioResponse,
+  'day' | 'week' | 'month'
+>;
+
+/**
+ * One position of a tracked trader. Amounts are x18 units, prices decimal units, and a null value is unknown,
+ * never zero.
+ */
+export interface MobileTrackedTraderPosition {
+  /** The position's own ID, as on the feed's position card. */
+  positionId: string;
+  /** Market product ID. */
+  productId: number;
+  /** Position direction. */
+  direction: MobileFeedTradePositionDirection;
+  /** Null until the margin mode has been observed. */
+  marginMode: MobileFeedMarginMode | null;
+  /** Fill time in ms times 1,000,000 plus a rank, not a Nado submission index; null when unknown. */
+  openId: string | null;
+  /** Same numbering as `openId`; "-1" while open. */
+  closeId: string;
+  /** Current size; zero once closed. */
+  amount: BigNumber;
+  /** Entry price; null when unknown. */
+  averageEntryPrice: BigNumber | null;
+  /** A closed position's exit price; null while open. */
+  averageExitPrice: BigNumber | null;
+  /** Last stored notional while open, or the notional at the close; null when unknown. */
+  notional: BigNumber | null;
+  /** Effective leverage, or an unknown basis with no value. */
+  leverage: MobileSocialFeedLeverage;
+  /** Unrealized PnL while open; the final PnL including fees and funding once closed. */
+  pnl: MobileSocialFeedPnl;
+  /** Trading profit before fees and funding; null until settled. */
+  realizedPnl: BigNumber | null;
+  /** Funding; null until read. */
+  netFundingPayment: BigNumber | null;
+  /** Net entry cost while open; null when closed. */
+  netEntryUnrealized: BigNumber | null;
+  /** Opening time in seconds; null when unknown. */
+  openTimestamp: number | null;
+  /** Closing time in seconds, or the last state's time while open. */
+  updateTimestamp: number;
+  /** `liquidate_subaccount` for a liquidation, otherwise null. */
+  closeReason: 'liquidate_subaccount' | null;
+  /** Liquidation price as Hyperliquid states it; null when unknown or closed. */
+  estimatedLiquidationPrice: BigNumber | null;
+  /** Availability of the liquidation price; `not_applicable` once closed. */
+  liquidationPriceQuality: MobileSocialFeedLiquidationPriceQuality;
+  /** Time the liquidation price was read, in Unix milliseconds. */
+  liquidationPriceAsOfMs: number | null;
+}
+
+/** A page of a tracked trader's positions. */
+export interface MobileTrackedTraderPositionsPage {
+  /** Newest opened first, or newest closed first with `orderByCloseId`. */
+  positions: MobileTrackedTraderPosition[];
+  /** Pass unchanged to read the next page; null on the last. */
+  nextCursor: string | null;
+}
+
+/** Link between a tracked Hyperliquid profile and the Purps account that claimed it. */
+export interface MobileClaimHyperliquidProfileResult {
+  /** The tracked profile's subaccount ID, which does not contain the wallet. */
+  trackedSubaccount: Hex;
+  /** The claiming Identity Subaccount. */
+  purpsSubaccount: Hex;
+  /** False when the same link already existed. */
+  created: boolean;
+}
+
+/**
  * Params for {@link MobileClient.getNotificationInboxV2}; no Expo token is needed.
  */
 export interface GetMobileNotificationInboxV2Params extends MobileSignedRequestParams {
@@ -985,6 +1124,8 @@ export interface MobileSocialFeedAuthor extends MobileIdentitySummary {
   tradingStyle: MobileSocialFeedTradingStyle | null;
   /** Stale means the last successful cohort is used after a refresh failure. */
   traderDataStatus: MobileSocialFeedTraderDataStatus;
+  /** Present only for a tracked Hyperliquid trader: whether its owner has claimed the profile. Absent for a Nado author. */
+  linked?: boolean;
 }
 
 /** Market metadata from the service's authoritative market source. */
@@ -1041,6 +1182,8 @@ export interface MobileSocialFeedPositionPatch {
   currentPosition?: MobileSocialFeedHistoryMetrics;
   /** Position lifecycle UUID. */
   positionId: string;
+  /** Venue the position was traded on. */
+  source: MobileSocialFeedPositionSource;
   /** Positive integer string; compare as integers without Number conversion. */
   positionVersion: string;
   /** Position state timestamp in Unix milliseconds. */
@@ -1059,8 +1202,8 @@ export interface MobileSocialFeedPositionPatch {
   state: MobileSocialFeedPositionState;
   /** Completeness of the available historical facts. */
   historyQuality: MobileSocialFeedHistoryQuality;
-  /** Margin mode. */
-  marginMode: MobileFeedMarginMode;
+  /** Margin mode; null for a Hyperliquid position until its margin mode has been observed. */
+  marginMode: MobileFeedMarginMode | null;
   /** Current or closing leverage. */
   leverage: MobileSocialFeedLeverage;
   /** Leverage reference time; null when unknown or inapplicable. */
@@ -1245,10 +1388,12 @@ export interface MobileSocialFeedTradeRowBase extends MobileSocialFeedItemBase {
   kind: 'trade_row';
   /** Associated lifecycle UUID. */
   positionId: string;
+  /** Venue the position was traded on. */
+  source: MobileSocialFeedPositionSource;
   /** Position direction. */
   direction: MobileFeedTradePositionDirection;
-  /** Historical margin mode. */
-  marginMode: MobileFeedMarginMode;
+  /** Historical margin mode; null for a Hyperliquid position until its margin mode has been observed. */
+  marginMode: MobileFeedMarginMode | null;
   /** Historical action leverage, not the position's current leverage. */
   leverage: MobileSocialFeedLeverage;
   /** Historical leverage reference time. */
@@ -1492,6 +1637,11 @@ export interface MobileSocialFeedListParams {
   feedTypes?: MobileSocialFeedType[];
   /** Strict minimum in whole dollars, including 500; omit for all sizes. */
   minimumNotional?: number;
+  /**
+   * Only items whose position came from this source; omit for both. Tips have no position and are excluded.
+   * Reuse the same value when paging a session.
+   */
+  source?: MobileSocialFeedPositionSource;
   /** Page size, 1–50; server default is 20. */
   limit?: number;
   /** Required with cursor; reuse the original filters, target, viewAs, credential, and limit. */
@@ -1610,7 +1760,7 @@ export interface MobileSocialFeedCompactCard {
   /** Visible position summary, or null. */
   position: Pick<
     MobileSocialFeedPositionCard,
-    'positionId' | 'market' | 'direction' | 'state' | 'notional'
+    'positionId' | 'source' | 'market' | 'direction' | 'state' | 'notional'
   > | null;
   /** Whether the root has published analysis. */
   hasAnalysis: boolean;
@@ -1718,8 +1868,8 @@ export interface MobileSocialFeedPositionAction {
   action: MobileSocialFeedAction;
   /** Position direction. */
   direction: MobileFeedTradePositionDirection;
-  /** Historical margin mode. */
-  marginMode: MobileFeedMarginMode;
+  /** Historical margin mode; null for a Hyperliquid position until its margin mode has been observed. */
+  marginMode: MobileFeedMarginMode | null;
   /** Quantity before the action, in x18. */
   quantityBefore: BigNumber;
   /** Quantity after the action, in x18. */

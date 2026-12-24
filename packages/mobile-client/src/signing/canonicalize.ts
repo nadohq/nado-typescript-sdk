@@ -113,6 +113,8 @@ export function canonicalizeMobileInner(
       return { type: inner.type };
     case 'claim_creator_earnings':
       return { type: inner.type, claim_id: inner.claim_id };
+    case 'claim_hyperliquid_profile':
+      return { type: inner.type };
     case 'notification_inbox_v2':
       return {
         type: inner.type,

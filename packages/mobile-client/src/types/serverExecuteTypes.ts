@@ -114,6 +114,16 @@ export interface MobileServerClaimCreatorEarningsResponse {
   claim: MobileServerCreatorClaim;
 }
 
+/** Link between a tracked Hyperliquid profile and the claiming Purps account. */
+export interface MobileServerClaimHyperliquidProfileResponse {
+  /** The tracked profile's subaccount ID, which does not contain the wallet. */
+  tracked_subaccount: Hex;
+  /** The claiming Identity Subaccount, equal to the request's `sender`. */
+  purps_subaccount: Hex;
+  /** False when the same link already existed. */
+  created: boolean;
+}
+
 /**
  * Success payloads for each signed `execute`, keyed by request `type`. Mutations return either the success
  * envelope alone or authoritative post-commit state; avatar upload creation returns a temporary grant.
@@ -160,6 +170,8 @@ export interface MobileServerExecuteResponseByType {
   set_follow_batch: MobileServerFollowBatchResponse;
   /** The admitted claim, or the sender's already open one. */
   claim_creator_earnings: MobileServerClaimCreatorEarningsResponse;
+  /** The link between the tracked profile and the sender, new or already existing. */
+  claim_hyperliquid_profile: MobileServerClaimHyperliquidProfileResponse;
 }
 
 /**

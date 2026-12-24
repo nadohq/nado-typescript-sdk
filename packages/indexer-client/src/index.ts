@@ -1,3 +1,4 @@
+export { mapIndexerPortfolio } from './dataMappers';
 export * from './endpoints';
 export * from './IndexerBaseClient';
 export * from './IndexerClient';

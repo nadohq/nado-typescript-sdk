@@ -70,6 +70,7 @@ const row: MobileServerSocialFeedTradeRow = {
   },
   capabilities: { can_like: false, can_comment: false, can_record_view: false },
   position_id: positionId,
+  source: 'nado',
   direction: 'long',
   margin_mode: 'cross',
   leverage: { value: null, basis: 'not_applicable' },
@@ -722,6 +723,7 @@ describe('[mobile-client]: social feed response mapping', () => {
       position_patches: [
         {
           position_id: positionId,
+          source: 'nado',
           position_version: '3',
           state_as_of_ms: 42,
           entry_price_x18: null,
