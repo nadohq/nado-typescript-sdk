@@ -6,6 +6,9 @@ reads that execution back, and builds quote subscriptions. No bearer token and n
 The caller opens the quote WebSocket. A quote can prefill a form; `execute` does not
 require one.
 
+`OTC_CLIENT_ENDPOINTS` and `OTC_RFQ_WS_CLIENT_ENDPOINTS` are the browser hosts. On mainnet they
+only serve `execute` and the quote socket to a browser on the web app's own origin.
+
 [Full SDK Documentation](https://nadohq.github.io/nado-typescript-sdk/index.html)
 
 ## Usage

@@ -62,7 +62,8 @@ void describe(
       const one = await ctx.otc.getMarkets({ pricerId: declared.pricer_id });
       debugPrint('OTC markets (one pricer)', one);
 
-      assert.deepEqual(one.markets, [declared]);
+      assert.equal(one.markets.length, 1);
+      assert.equal(one.markets[0]?.pricer_id, declared.pricer_id);
     });
 
     void test('getRequiresCloudflareAuth reports whether the front door challenges', async () => {

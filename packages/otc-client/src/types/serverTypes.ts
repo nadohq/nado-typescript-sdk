@@ -18,12 +18,15 @@ export interface OtcServerAuthSession {
 
 /** The products one route has declared for OTC. */
 export interface OtcServerMarket {
+  /** The route. */
   pricer_id: string;
+  /** Products the route has declared. */
   product_ids: number[];
 }
 
 /** Sorted by route. A route that has declared no products is left out. */
 export interface OtcServerMarkets {
+  /** One entry per route. */
   markets: OtcServerMarket[];
 }
 

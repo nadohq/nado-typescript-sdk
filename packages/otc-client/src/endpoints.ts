@@ -2,8 +2,8 @@ import { ChainEnv } from '@nadohq/shared';
 
 /**
  * OTC service origin per chain env. `local` uses the testnet service; there is no localhost
- * deployment. These hosts are for browsers: mainnet refuses `execute` from anything but the
- * web app's own origin.
+ * deployment. These hosts are for browsers: mainnet only serves `execute` to a browser on the
+ * web app's own origin, and answers anything else with a 403 that has no `status`.
  */
 export const OTC_CLIENT_ENDPOINTS: Record<ChainEnv, string> = {
   local: 'https://otc.test.nado.xyz',
@@ -13,7 +13,7 @@ export const OTC_CLIENT_ENDPOINTS: Record<ChainEnv, string> = {
 
 /**
  * Taker quote socket per chain env. The caller opens it. Mainnet only takes a handshake from
- * the web app's own origin.
+ * a browser on the web app's own origin.
  */
 export const OTC_RFQ_WS_CLIENT_ENDPOINTS: Record<ChainEnv, string> = {
   local: 'wss://otc.test.nado.xyz/v1/rfqs/ws',
