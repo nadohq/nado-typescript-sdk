@@ -39,7 +39,7 @@ export interface EngineClientOpts {
   linkedSignerWalletClient?: WalletClientWithAccount;
   // If provided, identifies the calling client, sent as a header with every request
   clientType?: string;
-  // If provided, returns the current time in millis and replaces Date.now() when defaulting a nonce or recvTime.
+  // If provided, returns the current time in millis and replaces Date.now() when defaulting an order or cancel nonce.
   // Pass a server-synced time (ex. from EngineClient.getTime) so signed requests survive device clock drift.
   getNowTimeMillis?: () => number;
 }

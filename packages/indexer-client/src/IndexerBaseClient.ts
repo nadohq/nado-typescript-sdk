@@ -169,7 +169,7 @@ export interface IndexerClientOpts {
   linkedSignerWalletClient?: WalletClientWithAccount;
   // If provided, identifies the calling client, sent as a header with every request
   clientType?: string;
-  // If provided, returns the current time in millis and replaces Date.now() when defaulting a nonce or recvTime.
+  // If provided, returns the current time in millis and replaces Date.now() when defaulting recvTime.
   // Pass a server-synced time (ex. from EngineClient.getTime) so signed requests survive device clock drift.
   getNowTimeMillis?: () => number;
 }
