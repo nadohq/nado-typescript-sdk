@@ -55,12 +55,7 @@ export function createTestContext(): RunContext {
     mobile: MOBILE_CLIENT_ENDPOINTS[env.chainEnv],
     nuanze: NUANZE_CLIENT_ENDPOINTS[env.chainEnv],
     otc: OTC_CLIENT_ENDPOINTS[env.chainEnv],
-    // The SDK's quote socket host only takes a handshake from a browser. These tests run in
-    // Node, so they open the same path on the service's API host.
-    otcRfqWs: OTC_RFQ_WS_CLIENT_ENDPOINTS[env.chainEnv].replace(
-      '.nado.xyz',
-      '.nado-backend.xyz',
-    ),
+    otcRfqWs: OTC_RFQ_WS_CLIENT_ENDPOINTS[env.chainEnv],
   };
 
   const contracts = NADO_DEPLOYMENTS[env.chainEnv];
