@@ -45,6 +45,34 @@ void describe(
       assertBoolean(result.ready, 'ready');
     });
 
+    void test('getMarkets lists declared products, by pricer when given one', async (context) => {
+      const all = await ctx.otc.getMarkets();
+      debugPrint('OTC markets', all);
+
+      all.markets.forEach((market) => {
+        assertNonEmptyString(market.pricer_id, 'pricer_id');
+        assert.ok(market.product_ids.every(Number.isInteger));
+      });
+
+      const [declared] = all.markets;
+      if (!declared) {
+        context.skip('No route has declared products.');
+        return;
+      }
+      const one = await ctx.otc.getMarkets({ pricerId: declared.pricer_id });
+      debugPrint('OTC markets (one pricer)', one);
+
+      assert.equal(one.markets.length, 1);
+      assert.equal(one.markets[0]?.pricer_id, declared.pricer_id);
+    });
+
+    void test('getRequiresCloudflareAuth reports whether the front door challenges', async () => {
+      const result = await ctx.otc.getRequiresCloudflareAuth();
+      debugPrint('OTC requires Cloudflare auth', result);
+
+      assertBoolean(result, 'requiresCloudflareAuth');
+    });
+
     void test('getExecutionStatus returns a failure body for an unknown deal', async () => {
       const result = await ctx.otc.getExecutionStatus({
         dealId: `e2e-unknown-${Date.now()}`,

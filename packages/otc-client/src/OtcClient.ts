@@ -10,6 +10,7 @@ import {
   OtcExecuteParams,
   OtcGetAuthNonceParams,
   OtcGetExecutionStatusParams,
+  OtcGetMarketsParams,
   OtcGetReadyParams,
   OtcLoginParams,
   OtcReadyResult,
@@ -19,6 +20,7 @@ import {
   OtcServerAuthNonce,
   OtcServerAuthSession,
   OtcServerExecutionResponse,
+  OtcServerMarkets,
 } from './types/serverTypes';
 
 export interface OtcClientOpts {
@@ -125,11 +127,17 @@ export class OtcClient {
    * Submits a signed taker order. Send this body unchanged on `retry_same_request`.
    */
   async execute(params: OtcExecuteParams): Promise<OtcServerExecutionResponse> {
-    return this.postExecution('/v1/executor', {
-      deal_id: params.dealId,
-      taker: params.taker,
-      ...(params.pricerId ? { pricer_id: params.pricerId } : {}),
-    });
+    return this.postExecution(
+      '/v1/executor',
+      {
+        deal_id: params.dealId,
+        taker: params.taker,
+        ...(params.pricerId ? { pricer_id: params.pricerId } : {}),
+      },
+      // Sends the Cloudflare clearance cookie, which the browser host asks for while its
+      // challenge is on. The status route doesn't allow credentials, so only here.
+      true,
+    );
   }
 
   /**
@@ -158,6 +166,42 @@ export class OtcClient {
     };
   }
 
+  /**
+   * Lists the products each route has declared for OTC. A route with none declared is left
+   * out, so the list can be empty. Throws on a non-200, e.g. a 503 `markets_unavailable`: keep
+   * the last list and retry in a few seconds.
+   */
+  async getMarkets(
+    params: OtcGetMarketsParams = {},
+  ): Promise<OtcServerMarkets> {
+    const response = await this.axiosInstance.get(
+      `${this.opts.url}/v1/markets`,
+      {
+        params: params.pricerId ? { pricer_id: params.pricerId } : undefined,
+      },
+    );
+    this.checkResponseStatus(response);
+    return response.data as OtcServerMarkets;
+  }
+
+  /**
+   * Whether the browser has to pass the Cloudflare JS challenge before it can reach the OTC
+   * service. When true, navigate the page to `/challenge` on the OTC origin, which returns to
+   * the app once cleared. Only from the app's formal origins: the route allows CORS for those
+   * alone, so in a browser it throws anywhere else.
+   */
+  async getRequiresCloudflareAuth(): Promise<boolean> {
+    const response = await this.axiosInstance.get(`${this.opts.url}/cf-check`, {
+      // Sends the Cloudflare clearance cookie
+      withCredentials: true,
+    });
+    // Any other status is not a challenge
+    return (
+      response.status === 403 &&
+      response.headers['cf-mitigated'] === 'challenge'
+    );
+  }
+
   /** The login routes need credentials. */
   private async postAuth<T>(path: string, body: unknown): Promise<T> {
     const response = await this.axiosInstance.post(
@@ -180,10 +224,12 @@ export class OtcClient {
   private async postExecution(
     path: string,
     body: unknown,
+    withCredentials = false,
   ): Promise<OtcServerExecutionResponse> {
     const response = await this.axiosInstance.post(
       `${this.opts.url}${path}`,
       body,
+      { withCredentials },
     );
     return response.data as OtcServerExecutionResponse;
   }

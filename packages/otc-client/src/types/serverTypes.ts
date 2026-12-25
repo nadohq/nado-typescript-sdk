@@ -16,6 +16,20 @@ export interface OtcServerAuthSession {
   expires_at_ms: number;
 }
 
+/** The products one route has declared for OTC. */
+export interface OtcServerMarket {
+  /** The route. */
+  pricer_id: string;
+  /** Products the route has declared. */
+  product_ids: number[];
+}
+
+/** Sorted by route. A route that has declared no products is left out. */
+export interface OtcServerMarkets {
+  /** One entry per route. */
+  markets: OtcServerMarket[];
+}
+
 interface OtcServerExecutionDiagnostics {
   failure_source?: string;
   failure_stage?: string;
